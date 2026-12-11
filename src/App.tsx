@@ -1479,6 +1479,37 @@ export function App() {
         onTimelineViewportWidthChange={setViewportWidth}
       />
 
+      <footer
+        className={`no-print flex shrink-0 items-center justify-between border-t px-4 py-1 text-[11px] ${
+          darkMode
+            ? "border-slate-800 bg-slate-900/90 text-slate-400"
+            : "border-slate-200 bg-slate-50 text-slate-500"
+        }`}
+      >
+        <span>
+          <strong className={darkMode ? "text-slate-200" : "text-slate-700"}>
+            TopGantt
+          </strong>{" "}
+          — Client-Side Gantt Chart Generator &amp; Viewer
+        </span>
+        <div className="flex items-center gap-3">
+          <a
+            href={`${import.meta.env.BASE_URL}privacy.html`}
+            className="hover:underline text-indigo-500"
+          >
+            Privacy Policy
+          </a>
+          <a
+            href="https://github.com/ConviApps/TopGantt"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:underline"
+          >
+            GitHub
+          </a>
+        </div>
+      </footer>
+
       <ImportDrawer
         open={importOpen}
         darkMode={darkMode}

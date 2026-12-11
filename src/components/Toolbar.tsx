@@ -157,21 +157,28 @@ export function Toolbar({
     >
       {/* Left: Brand & Project Switcher */}
       <div className="flex items-center gap-2.5 min-w-0">
-        {isEmbeddedDataUrl(project.project.logo) ? (
-          <img
-            src={project.project.logo!}
-            alt={`${project.project.title} logo`}
-            className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm"
+        <div className="flex items-center gap-2 shrink-0">
+          {isEmbeddedDataUrl(project.project.logo) ? (
+            <img
+              src={project.project.logo!}
+              alt={`${project.project.title} logo`}
+              className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm"
+            />
+          ) : (
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm">
+              <svg viewBox="0 0 20 20" className="h-4.5 w-4.5" fill="currentColor">
+                <rect x="2" y="4" width="9" height="3" rx="1.2" />
+                <rect x="6" y="9" width="12" height="3" rx="1.2" opacity="0.85" />
+                <rect x="4" y="14" width="8" height="3" rx="1.2" opacity="0.7" />
+              </svg>
+            </div>
+          )}
+          <span className="text-sm font-bold tracking-tight">TopGantt</span>
+          <span
+            aria-hidden="true"
+            className={`h-5 w-px ${darkMode ? "bg-slate-800" : "bg-slate-200"}`}
           />
-        ) : (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm">
-            <svg viewBox="0 0 20 20" className="h-4.5 w-4.5" fill="currentColor">
-              <rect x="2" y="4" width="9" height="3" rx="1.2" />
-              <rect x="6" y="9" width="12" height="3" rx="1.2" opacity="0.85" />
-              <rect x="4" y="14" width="8" height="3" rx="1.2" opacity="0.7" />
-            </svg>
-          </div>
-        )}
+        </div>
         <ProjectSwitcher
           projects={projects}
           activeRecord={activeRecord}
