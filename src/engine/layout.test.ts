@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+import sampleProjectRaw from "../../fixtures/sample-project.json";
+import {
+  buildRoundedOrthogonalPath,
+  calculateGanttLayout,
+  getDeterministicMemberColor,
+  getMemberInitials,
+  type GanttViewState,
+} from "./layout.ts";
+import type { TopGanttProject } from "./types.ts";
+
+const sampleProject = sampleProjectRaw as TopGanttProject;
+
+function createBaseViewState(
+  overrides: Partial<GanttViewState> = {},
+): GanttViewState {
+  return {
+    zoom: "week",
+    fitToScreen: false,
+    density: "comfortable",
+    collapsedGroupIds: new Set<string>(),
+    filters: {
+      assigneeIds: [],
+      groupIds: [],
+      tags: [],
+      searchQuery: "",
+    },
+    toggles: {
+      showAvatars: true,
+      showProgress: true,
+      showDependencies: true,
+      showGroupRollups: true,
+      showWeekends: true,
+      showTodayLine: true,
+    },
+    ...overrides,
+  };
+}
+
+describe("layout — calculateGanttLayout", () => {
+  it("computes group rollups with earliest start, latest end, and duration-weighted progress (even when collapsed)", () => {
+    const expanded = calculateGanttLayout(sampleProject, createBaseViewState());
+
+    const discoveryRow = expanded.rows.find(
+      (r) => r.kind === "group" && r.id === "g_discovery",
+    );
+    expect(discoveryRow?.rollup).toBeDefined();
+    expect(discoveryRow!.rollup!.startDate).toBe("2026-03-16");
+    expect(discoveryRow!.rollup!.endDate).toBe("2026-03-30");
+    // t_kickoff: 3d@100%, t_user_research: 9d@100%, t_spec_signoff (milestone): 1d@0%
+    // weighted = Math.round((3*100 + 9*100 + 1*0) / 13) = Math.round(1200/13) = 92
+    expect(discoveryRow!.rollup!.progress).toBe(92);
+
+    const designRow = expanded.rows.find(
+      (r) => r.kind === "group" && r.id === "g_design",
+    );
+    expect(designRow?.rollup?.startDate).toBe("2026-03-31");
+    expect(designRow?.rollup?.endDate).toBe("2026-04-20");
+    // t_wireframes: 8d@100%, t_design_system: 12d@85%, t_design_tokens: 5d@100%,
+    // t_design_prototypes: 7d@70%, t_design_handoff: 1d@0%
+    // sum = 800 + 1020 + 500 + 490 + 0 = 2810 / 33 = 85.15 -> 85
+    expect(designRow?.rollup?.progress).toBe(85);
+
+    // Collapsing g_discovery must preserve its exact rollup calculation
+    const collapsed = calculateGanttLayout(
+      sampleProject,
+      createBaseViewState({
+        collapsedGroupIds: new Set(["g_discovery"]),
+      }),
+    );
+    const collapsedDiscovery = collapsed.rows.find(
+      (r) => r.kind === "group" && r.id === "g_discovery",
+    );
+    expect(collapsedDiscovery?.isCollapsed).toBe(true);
+    expect(collapsedDiscovery?.rollup).toEqual(discoveryRow!.rollup);
+  });
+
+  it("omits child rows and cross-group dependencies when groups are collapsed or filtered out", () => {
+    const collapsedLayout = calculateGanttLayout(
+      sampleProject,
+      createBaseViewState({
+        collapsedGroupIds: new Set(["g_discovery"]),
+      }),
+    );
+
+    // Discovery tasks must be hidden
+    expect(collapsedLayout.barByTaskId.has("t_kickoff")).toBe(false);
+    expect(collapsedLayout.barByTaskId.has("t_user_research")).toBe(false);
+    expect(collapsedLayout.barByTaskId.has("t_spec_signoff")).toBe(false);
+
+    // Dependency from t_spec_signoff (hidden) -> t_wireframes (visible) must NOT be emitted
+    expect(
+      collapsedLayout.dependencies.some(
+        (d) =>
+          d.fromTaskId === "t_spec_signoff" || d.toTaskId === "t_wireframes",
+      ),
+    ).toBe(false);
+
+    // Visible internal dependencies remain emitted
+    expect(
+      collapsedLayout.dependencies.some(
+        (d) =>
+          d.fromTaskId === "t_wireframes" && d.toTaskId === "t_design_system",
+      ),
+    ).toBe(true);
+
+    // Filtering by tag "qa" should only keep tasks tagged "qa" and matching groups
+    const qaFiltered = calculateGanttLayout(
+      sampleProject,
+      createBaseViewState({
+        filters: {
+          assigneeIds: [],
+          groupIds: [],
+          tags: ["qa"],
+          searchQuery: "",
+        },
+      }),
+    );
+    const visibleTasks = qaFiltered.rows.filter((r) => r.kind !== "group");
+    expect(visibleTasks.map((r) => r.id)).toEqual([
+      "t_perf_pass",
+      "t_qa_regression",
+    ]);
+    expect(qaFiltered.rows.filter((r) => r.kind === "group").map((r) => r.id)).toEqual([
+      "g_engineering",
+      "g_launch",
+    ]);
+  });
+
+  it("scales pxPerDay dynamically for Fit Entire Project to Screen", () => {
+    const narrowFit = calculateGanttLayout(
+      sampleProject,
+      createBaseViewState({
+        zoom: "day",
+        fitToScreen: true,
+        viewportWidth: 800,
+      }),
+    );
+    const wideFit = calculateGanttLayout(
+      sampleProject,
+      createBaseViewState({
+        zoom: "day",
+        fitToScreen: true,
+        viewportWidth: 1600,
+      }),
+    );
+
+    expect(narrowFit.pxPerDay).toBeLessThan(wideFit.pxPerDay);
+    expect(narrowFit.pxPerDay).toBeLessThan(36);
+    expect(narrowFit.totalTimelineWidth).toBe(800);
+    expect(wideFit.totalTimelineWidth).toBe(1600);
+    expect(narrowFit.effectiveHeaderZoom).not.toBe("day");
+  });
+
+  it("generates orthogonal rounded-corner SVG paths for FS, SS, and FF dependencies", () => {
+    const layout = calculateGanttLayout(sampleProject, createBaseViewState());
+
+    const fsDep = layout.dependencies.find(
+      (d) => d.fromTaskId === "t_kickoff" && d.toTaskId === "t_user_research",
+    );
+    const ssDep = layout.dependencies.find(
+      (d) => d.fromTaskId === "t_wireframes" && d.toTaskId === "t_design_system",
+    );
+    const ffDep = layout.dependencies.find(
+      (d) =>
+        d.fromTaskId === "t_qa_regression" && d.toTaskId === "t_launch_campaign",
+    );
+
+    expect(fsDep).toBeDefined();
+    expect(ssDep).toBeDefined();
+    expect(ffDep).toBeDefined();
+
+    // Check anchor semantics: FS (right -> left), SS (left -> left), FF (right -> right)
+    const wireframes = layout.barByTaskId.get("t_wireframes")!;
+    const designSys = layout.barByTaskId.get("t_design_system")!;
+    expect(ssDep!.fromX).toBe(wireframes.x);
+    expect(ssDep!.toX).toBe(designSys.x);
+
+    const qaBar = layout.barByTaskId.get("t_qa_regression")!;
+    const launchBar = layout.barByTaskId.get("t_launch_campaign")!;
+    expect(ffDep!.fromX).toBe(qaBar.x + qaBar.width);
+    expect(ffDep!.toX).toBe(launchBar.x + launchBar.width);
+
+    for (const dep of layout.dependencies) {
+      expect(dep.path.startsWith("M ")).toBe(true);
+      expect(dep.path).toContain(" L ");
+      expect(dep.path).toContain(" Q ");
+      expect(dep.path).not.toContain("NaN");
+    }
+
+    // Direct helper verification for SF corner rounding
+    const rounded = buildRoundedOrthogonalPath(
+      [
+        { x: 100, y: 20 },
+        { x: 112, y: 20 },
+        { x: 112, y: 64 },
+        { x: 140, y: 64 },
+      ],
+      6,
+    );
+    expect(rounded).toContain("Q 112 20");
+    expect(rounded).toContain("Q 112 64");
+  });
+
+  it("renders 1-day inclusive tasks with right-side labels and stacked initials across all zoom levels", () => {
+    expect(getMemberInitials("Sarah Chen")).toBe("SC");
+    expect(getMemberInitials("Alex")).toBe("AL");
+    expect(getDeterministicMemberColor("m_priya")).toBe(
+      getDeterministicMemberColor("m_priya"),
+    );
+
+    for (const zoom of ["day", "week", "month", "quarter"] as const) {
+      const layout = calculateGanttLayout(
+        sampleProject,
+        createBaseViewState({ zoom }),
+      );
+      const cutover = layout.barByTaskId.get("t_dns_cutover");
+      expect(cutover).toBeDefined();
+      expect(cutover!.durationDays).toBe(1);
+      expect(cutover!.width).toBeGreaterThanOrEqual(6);
+      expect(cutover!.labelPlacement).toBe("right");
+      expect(cutover!.labelX).toBeGreaterThan(cutover!.x + cutover!.width);
+      expect(cutover!.avatars).toHaveLength(2);
+      expect(cutover!.avatars.map((a) => a.initials)).toEqual(["PN", "DK"]);
+      expect(cutover!.rightBoundX).toBeLessThanOrEqual(layout.totalTimelineWidth);
+    }
+
+    // Verify nested subtask depth
+    const weekLayout = calculateGanttLayout(sampleProject, createBaseViewState());
+    const parentRow = weekLayout.rows.find((r) => r.id === "t_design_system");
+    const childRow = weekLayout.rows.find((r) => r.id === "t_design_tokens");
+    expect(parentRow?.depth).toBe(1);
+    expect(childRow?.depth).toBe(2);
+  });
+});

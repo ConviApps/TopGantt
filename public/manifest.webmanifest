@@ -1,0 +1,10 @@
+{
+  "name": "TopGantt",
+  "short_name": "TopGantt",
+  "description": "100% client-side Gantt Chart Generator & Viewer with offline IndexedDB storage and optional Google Drive sync.",
+  "start_url": "/TopGantt/",
+  "scope": "/TopGantt/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4f46e5"
+}

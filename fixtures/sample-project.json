@@ -1,0 +1,472 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "id": "proj_nova_launch_2026",
+    "title": "Nova Platform — Web Redesign & Launch",
+    "subtitle": "Q1–Q2 Cross-Functional Delivery Schedule",
+    "logo": null,
+    "defaultZoom": "week"
+  },
+  "settings": {
+    "workdays": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "showWeekends": true,
+    "showTodayLine": true,
+    "todayDate": "2026-04-15",
+    "showProgress": true,
+    "showAvatars": true,
+    "showDependencies": true,
+    "showGroupRollups": true
+  },
+  "members": [
+    {
+      "id": "m_sarah",
+      "name": "Sarah Chen",
+      "role": "Product Manager",
+      "avatar": "sarah.jpg",
+      "color": "#4F46E5"
+    },
+    {
+      "id": "m_marcus",
+      "name": "Marcus Rivera",
+      "role": "Lead UI/UX Designer",
+      "avatar": "marcus.png",
+      "color": "#0EA5E9"
+    },
+    {
+      "id": "m_priya",
+      "name": "Priya Nair",
+      "role": "Staff Frontend Engineer",
+      "avatar": "priya.webp",
+      "color": "#10B981"
+    },
+    {
+      "id": "m_david",
+      "name": "David Kim",
+      "role": "QA & Release Lead",
+      "avatar": null,
+      "color": "#F59E0B"
+    },
+    {
+      "id": "m_elena",
+      "name": "Elena Rostova",
+      "role": "Growth & Marketing",
+      "avatar": null,
+      "color": "#EC4899"
+    }
+  ],
+  "groups": [
+    {
+      "id": "g_discovery",
+      "name": "1. Discovery & Strategy",
+      "color": "#4F46E5",
+      "collapsed": false
+    },
+    {
+      "id": "g_design",
+      "name": "2. UI/UX Design",
+      "color": "#0EA5E9",
+      "collapsed": false
+    },
+    {
+      "id": "g_engineering",
+      "name": "3. Frontend & Integration",
+      "color": "#10B981",
+      "collapsed": false
+    },
+    {
+      "id": "g_launch",
+      "name": "4. QA & Public Launch",
+      "color": "#F59E0B",
+      "collapsed": false
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t_kickoff",
+      "groupId": "g_discovery",
+      "parentId": null,
+      "name": "Project Kickoff & Scope Alignment",
+      "type": "task",
+      "startDate": "2026-03-16",
+      "endDate": "2026-03-18",
+      "progress": 100,
+      "assigneeIds": [
+        "m_sarah",
+        "m_marcus",
+        "m_priya"
+      ],
+      "dependencies": [],
+      "tags": [
+        "strategy",
+        "milestone-prep"
+      ],
+      "notes": "Align executive stakeholders on KPIs, migration scope, and target launch window."
+    },
+    {
+      "id": "t_user_research",
+      "groupId": "g_discovery",
+      "parentId": null,
+      "name": "Customer Interviews & Funnel Audit",
+      "type": "task",
+      "startDate": "2026-03-19",
+      "endDate": "2026-03-27",
+      "progress": 100,
+      "assigneeIds": [
+        "m_sarah",
+        "m_elena"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_kickoff",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "research",
+        "marketing"
+      ],
+      "notes": "Interview 12 power users and review conversion drop-offs across onboarding."
+    },
+    {
+      "id": "t_spec_signoff",
+      "groupId": "g_discovery",
+      "parentId": null,
+      "name": "PRD & Architecture Sign-Off",
+      "type": "milestone",
+      "startDate": "2026-03-30",
+      "assigneeIds": [
+        "m_sarah"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_user_research",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "client-review"
+      ],
+      "notes": "Formal freeze on v1.0 functional requirements."
+    },
+    {
+      "id": "t_wireframes",
+      "groupId": "g_design",
+      "parentId": null,
+      "name": "Information Architecture & Wireframes",
+      "type": "task",
+      "startDate": "2026-03-31",
+      "endDate": "2026-04-07",
+      "progress": 100,
+      "assigneeIds": [
+        "m_marcus"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_spec_signoff",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "design"
+      ],
+      "notes": "Low-fidelity flows for marketing homepage, pricing matrix, and interactive demo."
+    },
+    {
+      "id": "t_design_system",
+      "groupId": "g_design",
+      "parentId": null,
+      "name": "Visual Design System & Components",
+      "type": "task",
+      "startDate": "2026-04-06",
+      "endDate": "2026-04-17",
+      "progress": 85,
+      "assigneeIds": [
+        "m_marcus"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_wireframes",
+          "type": "SS"
+        }
+      ],
+      "tags": [
+        "design"
+      ],
+      "notes": "Typography scale, color tokens (light/dark), and responsive Figma component kit."
+    },
+    {
+      "id": "t_design_tokens",
+      "groupId": "g_design",
+      "parentId": "t_design_system",
+      "name": "Color Tokens & Dark Mode Spec",
+      "type": "task",
+      "startDate": "2026-04-06",
+      "endDate": "2026-04-10",
+      "progress": 100,
+      "assigneeIds": [
+        "m_marcus"
+      ],
+      "dependencies": [],
+      "tags": [
+        "design"
+      ],
+      "notes": "WCAG AA contrast-checked palette tokens exported as CSS variables."
+    },
+    {
+      "id": "t_design_prototypes",
+      "groupId": "g_design",
+      "parentId": "t_design_system",
+      "name": "High-Fidelity Interactive Prototypes",
+      "type": "task",
+      "startDate": "2026-04-11",
+      "endDate": "2026-04-17",
+      "progress": 70,
+      "assigneeIds": [
+        "m_marcus",
+        "m_sarah"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_design_tokens",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "design",
+        "client-review"
+      ],
+      "notes": "Clickable desktop and mobile prototypes for final design review."
+    },
+    {
+      "id": "t_design_handoff",
+      "groupId": "g_design",
+      "parentId": null,
+      "name": "Design Handoff Complete",
+      "type": "milestone",
+      "startDate": "2026-04-20",
+      "assigneeIds": [
+        "m_marcus",
+        "m_priya"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_design_system",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "design",
+        "engineering"
+      ],
+      "notes": "All assets, icons, and spacing specs locked for engineering."
+    },
+    {
+      "id": "t_scaffold",
+      "groupId": "g_engineering",
+      "parentId": null,
+      "name": "App Shell, Routing & CI/CD Pipeline",
+      "type": "task",
+      "startDate": "2026-04-13",
+      "endDate": "2026-04-21",
+      "progress": 60,
+      "assigneeIds": [
+        "m_priya"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_design_tokens",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "engineering"
+      ],
+      "notes": "Configure Vite build, Tailwind tokens, automated tests, and preview deployments."
+    },
+    {
+      "id": "t_core_pages",
+      "groupId": "g_engineering",
+      "parentId": null,
+      "name": "Build Core Marketing & Pricing Pages",
+      "type": "task",
+      "startDate": "2026-04-21",
+      "endDate": "2026-05-05",
+      "progress": 20,
+      "assigneeIds": [
+        "m_priya",
+        "m_marcus"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_design_handoff",
+          "type": "FS"
+        },
+        {
+          "targetId": "t_scaffold",
+          "type": "SS"
+        }
+      ],
+      "tags": [
+        "engineering"
+      ],
+      "notes": "Responsive hero, feature showcase, interactive pricing calculator, and customer logos."
+    },
+    {
+      "id": "t_analytics_seo",
+      "groupId": "g_engineering",
+      "parentId": "t_core_pages",
+      "name": "SEO Metadata, Sitemap & Telemetry",
+      "type": "task",
+      "startDate": "2026-04-29",
+      "endDate": "2026-05-05",
+      "progress": 0,
+      "assigneeIds": [
+        "m_priya",
+        "m_elena"
+      ],
+      "dependencies": [],
+      "tags": [
+        "engineering",
+        "marketing"
+      ],
+      "notes": "Structured JSON-LD schema, OpenGraph tags, and privacy-friendly event tracking."
+    },
+    {
+      "id": "t_perf_pass",
+      "groupId": "g_engineering",
+      "parentId": null,
+      "name": "Core Web Vitals & Accessibility Audit",
+      "type": "task",
+      "startDate": "2026-05-06",
+      "endDate": "2026-05-08",
+      "progress": 0,
+      "color": "#059669",
+      "assigneeIds": [
+        "m_priya",
+        "m_david"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_core_pages",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "engineering",
+        "qa"
+      ],
+      "notes": "Target 95+ Lighthouse Performance and 100 Accessibility across desktop and mobile."
+    },
+    {
+      "id": "t_qa_regression",
+      "groupId": "g_launch",
+      "parentId": null,
+      "name": "Cross-Browser QA & Bug Bash",
+      "type": "task",
+      "startDate": "2026-05-06",
+      "endDate": "2026-05-14",
+      "progress": 0,
+      "assigneeIds": [
+        "m_david",
+        "m_priya"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_core_pages",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "qa"
+      ],
+      "notes": "Verify Chrome, Safari, Firefox, and iOS/Android viewports; resolve all P0/P1 issues."
+    },
+    {
+      "id": "t_launch_campaign",
+      "groupId": "g_launch",
+      "parentId": null,
+      "name": "Launch Blog, Email & Social Assets",
+      "type": "task",
+      "startDate": "2026-05-07",
+      "endDate": "2026-05-14",
+      "progress": 10,
+      "assigneeIds": [
+        "m_elena",
+        "m_marcus"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_qa_regression",
+          "type": "FF"
+        }
+      ],
+      "tags": [
+        "marketing"
+      ],
+      "notes": "Prepare changelog video, customer newsletter, and Product Hunt launch kit."
+    },
+    {
+      "id": "t_dns_cutover",
+      "groupId": "g_launch",
+      "parentId": null,
+      "name": "Production Deploy & DNS Cutover",
+      "type": "task",
+      "startDate": "2026-05-15",
+      "endDate": "2026-05-15",
+      "progress": 0,
+      "color": "#D97706",
+      "assigneeIds": [
+        "m_priya",
+        "m_david"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_qa_regression",
+          "type": "FS"
+        },
+        {
+          "targetId": "t_perf_pass",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "engineering",
+        "blocker"
+      ],
+      "notes": "1-day inclusive task testing narrow bar rendering and right-side label placement."
+    },
+    {
+      "id": "t_public_launch",
+      "groupId": "g_launch",
+      "parentId": null,
+      "name": "Public Launch Day",
+      "type": "milestone",
+      "startDate": "2026-05-18",
+      "assigneeIds": [
+        "m_sarah",
+        "m_elena"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_dns_cutover",
+          "type": "FS"
+        },
+        {
+          "targetId": "t_launch_campaign",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "marketing",
+        "client-review"
+      ],
+      "notes": "Publish announcement posts, send email blast, and monitor live dashboards."
+    }
+  ]
+}

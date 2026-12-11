@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TopGantt — Privacy Policy</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.6;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 40px 20px;
+        color: #0f172a;
+        background: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          color: #e2e8f0;
+          background: #020617;
+        }
+        a {
+          color: #818cf8;
+        }
+        .card {
+          background: #0f172a;
+          border-color: #1e293b;
+        }
+      }
+      h1 {
+        font-size: 1.75rem;
+        margin-bottom: 0.25rem;
+      }
+      h2 {
+        font-size: 1.125rem;
+        margin-top: 1.75rem;
+      }
+      .subtitle {
+        color: #64748b;
+        font-size: 0.9rem;
+        margin-bottom: 1.5rem;
+      }
+      .card {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 16px 20px;
+        background: #f8fafc;
+        margin: 1.25rem 0;
+      }
+      code {
+        font-size: 0.88em;
+        padding: 2px 5px;
+        border-radius: 4px;
+        background: rgba(100, 116, 139, 0.14);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>TopGantt Privacy Policy</h1>
+    <p class="subtitle">
+      Effective Date: April 2026 · Application URL:
+      <a href="https://conviapps.github.io/TopGantt/">https://conviapps.github.io/TopGantt/</a>
+    </p>
+
+    <div class="card">
+      <strong>100% Client-Side Architecture:</strong> TopGantt has zero backend servers,
+      zero analytics trackers, and zero external databases. Your schedules and team avatars
+      never leave your browser unless you explicitly choose to sync them to your own Google Drive.
+    </div>
+
+    <h2>1. Local Browser Storage</h2>
+    <p>
+      TopGantt stores your imported Gantt schedules and rasterized <code>128×128</code> profile
+      avatars locally inside your browser using <strong>IndexedDB</strong> (<code>TopGanttDB</code>)
+      and lightweight interface preferences in <code>localStorage</code>. Clearing your browser site
+      data removes all local TopGantt records.
+    </p>
+
+    <h2>2. Optional Google Drive Integration</h2>
+    <p>
+      When you click <strong>Connect Google Drive</strong>, TopGantt authenticates directly from
+      your browser using Google Identity Services (OAuth 2.0) and requests only the non-sensitive
+      <code>https://www.googleapis.com/auth/drive.file</code> scope.
+    </p>
+    <ul>
+      <li>
+        TopGantt can <strong>only</strong> access the dedicated <code>TopGantt</code> folder it
+        creates in your <em>My Drive</em> and the JSON project files created or saved by TopGantt.
+      </li>
+      <li>
+        TopGantt cannot view, list, modify, or delete any other files or folders in your Google Drive.
+      </li>
+      <li>
+        OAuth access tokens are held temporarily in browser memory for your current session and are
+        never transmitted to any third-party server.
+      </li>
+    </ul>
+
+    <h2>3. Data Sharing &amp; Third Parties</h2>
+    <p>
+      TopGantt does not sell, share, or transmit your project data to any third party. All SVG,
+      PNG, PDF, and JSON exports are generated locally on your device.
+    </p>
+
+    <h2>4. Contact &amp; Source Code</h2>
+    <p>
+      TopGantt is maintained at
+      <a href="https://github.com/ConviApps/TopGantt">https://github.com/ConviApps/TopGantt</a>.
+      You may revoke TopGantt's access at any time from your
+      <a href="https://myaccount.google.com/permissions">Google Account Permissions</a> page.
+    </p>
+  </body>
+</html>

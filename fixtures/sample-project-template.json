@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "id": "proj_my_project",
+    "title": "My Project Schedule",
+    "subtitle": "Optional Subtitle",
+    "logo": null,
+    "defaultZoom": "week"
+  },
+  "settings": {
+    "workdays": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "showWeekends": true,
+    "showTodayLine": true,
+    "showProgress": true,
+    "showAvatars": true,
+    "showDependencies": true,
+    "showGroupRollups": true
+  },
+  "members": [
+    {
+      "id": "m_1",
+      "name": "Alex Morgan",
+      "role": "Project Lead",
+      "avatar": "alex.jpg",
+      "color": "#4F46E5"
+    }
+  ],
+  "groups": [
+    {
+      "id": "g_phase_1",
+      "name": "Phase 1: Planning",
+      "color": "#4F46E5",
+      "collapsed": false
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t_1",
+      "groupId": "g_phase_1",
+      "parentId": null,
+      "name": "Define Requirements",
+      "type": "task",
+      "startDate": "2026-06-01",
+      "endDate": "2026-06-05",
+      "progress": 50,
+      "assigneeIds": [
+        "m_1"
+      ],
+      "dependencies": [],
+      "tags": [
+        "planning"
+      ],
+      "notes": "Replace this with your own task details."
+    },
+    {
+      "id": "t_2",
+      "groupId": "g_phase_1",
+      "parentId": null,
+      "name": "Phase 1 Sign-Off",
+      "type": "milestone",
+      "startDate": "2026-06-08",
+      "assigneeIds": [
+        "m_1"
+      ],
+      "dependencies": [
+        {
+          "targetId": "t_1",
+          "type": "FS"
+        }
+      ],
+      "tags": [
+        "milestone"
+      ],
+      "notes": "Key approval checkpoint."
+    }
+  ]
+}
