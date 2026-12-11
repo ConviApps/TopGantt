@@ -69,4 +69,16 @@ describe("shareUrl — #data= URL hash compression, validation & decoding", () =
     expect(decoded.project).not.toBe(sampleProject);
     expect(decoded.project!.project.id).toBe(sampleProject.project.id);
   });
+
+  it("preserves literal '+' characters inside raw #json= hash payloads (L8)", async () => {
+    const plusProject: TopGanttProject = JSON.parse(
+      JSON.stringify(sampleProject),
+    ) as TopGanttProject;
+    plusProject.project.title = "C++ & UTC+8 Roadmap";
+
+    const rawHash = `#json=${encodeURIComponent(JSON.stringify(plusProject))}`;
+    const decoded = await decodeProjectFromUrlHash(rawHash);
+    expect(decoded.valid).toBe(true);
+    expect(decoded.project?.project.title).toBe("C++ & UTC+8 Roadmap");
+  });
 });

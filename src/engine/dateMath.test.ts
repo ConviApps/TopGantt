@@ -132,5 +132,14 @@ describe("dateMath — timezone-naive calendar parsing & day indices", () => {
       "Q1",
       "Q2",
     ]);
+
+    // Partial leading week starting Wednesday Apr 15 labels "Apr 15", not Monday "Apr 13" (L9)
+    const partialWeekView = generateZoomBuckets(
+      dateToDayIndex("2026-04-15"),
+      dateToDayIndex("2026-04-26"),
+      "week",
+    );
+    expect(partialWeekView.bottomTierCells[0].label).toBe("Apr 15");
+    expect(partialWeekView.bottomTierCells[1].label).toBe("Apr 20");
   });
 });

@@ -395,8 +395,7 @@ function buildWeekBuckets(
     const daysUntilSunday = weekday === 0 ? 0 : 7 - weekday;
     const bucketEnd = Math.min(cursor + daysUntilSunday, endDayIndex);
 
-    const mondayIdx = cursor - (weekday === 0 ? 6 : weekday - 1);
-    const { month, day } = dayIndexToParts(mondayIdx);
+    const { month, day } = dayIndexToParts(cursor);
     const { isoYear, week } = getIsoWeekNumber(cursor);
 
     buckets.push({

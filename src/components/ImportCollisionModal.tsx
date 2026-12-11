@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { TopGanttProject } from "../engine/types.ts";
 import type { StoredProjectRecord } from "../services/localDb.ts";
+import { useDialogFocusTrap } from "./useDialogFocusTrap.ts";
 
 interface ImportCollisionModalProps {
   open: boolean;
@@ -36,6 +37,9 @@ export function ImportCollisionModal({
   onReplace,
   onCancel,
 }: ImportCollisionModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(open, dialogRef);
+
   useEffect(() => {
     if (!open) {
       return;
@@ -72,6 +76,8 @@ export function ImportCollisionModal({
       />
 
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Project ID Already Exists"

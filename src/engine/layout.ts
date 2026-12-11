@@ -49,6 +49,8 @@ export interface GanttViewState {
     startDate: string;
     endDate: string;
   };
+  hideOutOfRangeTasks?: boolean;
+  todayDate?: string;
 }
 
 export interface LayoutHeaderCell extends HeaderBucket {
@@ -490,7 +492,8 @@ export function calculateGanttLayout(
   );
 
   // 1. Compute project calendar bounds across all tasks
-  const todayDate = project.settings?.todayDate ?? getTodayCalendarDate();
+  const todayDate =
+    viewState.todayDate ?? project.settings?.todayDate ?? getTodayCalendarDate();
   const todayDayIdx = dateToDayIndex(todayDate);
 
   let minTaskDay = Infinity;
@@ -708,13 +711,29 @@ export function calculateGanttLayout(
     }
 
     const orderedTasks = buildGroupOrderedTasks(groupTasks);
-    const matchingOrdered = filtersActive
+    const filterMatched = filtersActive
       ? orderedTasks.filter(({ task }) =>
           taskMatchesFilters(task, group, viewState.filters, memberMap),
         )
       : orderedTasks;
 
-    if (filtersActive && matchingOrdered.length === 0) {
+    const matchingOrdered =
+      viewState.dateRangeOverride && viewState.hideOutOfRangeTasks
+        ? filterMatched.filter(({ task }) => {
+            const s = dateToDayIndex(task.startDate);
+            const e =
+              task.type === "milestone" || !task.endDate
+                ? s
+                : dateToDayIndex(task.endDate);
+            return e >= timelineStartDay && s <= timelineEndDay;
+          })
+        : filterMatched;
+
+    if (
+      (filtersActive ||
+        (viewState.dateRangeOverride && viewState.hideOutOfRangeTasks)) &&
+      matchingOrdered.length === 0
+    ) {
       continue;
     }
 
@@ -826,6 +845,16 @@ export function calculateGanttLayout(
         by = currentY + (rowHeight - taskBarHeight) / 2;
       }
 
+      // When cropped to a custom date range, skip emitting bars whose spans fall
+      // entirely outside the window so off-screen right-side labels don't bleed in.
+      if (
+        viewState.dateRangeOverride &&
+        (endDayIndex < timelineStartDay || startDayIndex > timelineEndDay)
+      ) {
+        currentY += rowHeight;
+        continue;
+      }
+
       const rightAnchorX = bx + bw + 8;
       const avatars: LayoutAvatar[] = [];
       let overflowAvatarCount = 0;
@@ -833,7 +862,8 @@ export function calculateGanttLayout(
       let cursorX = rightAnchorX;
 
       if (viewState.toggles.showAvatars && task.assigneeIds?.length) {
-        const resolvedMembers = task.assigneeIds
+        const uniqueAssigneeIds = Array.from(new Set(task.assigneeIds));
+        const resolvedMembers = uniqueAssigneeIds
           .map((id) => memberMap.get(id))
           .filter((m): m is Member => m !== undefined);
 

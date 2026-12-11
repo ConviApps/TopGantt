@@ -5,6 +5,7 @@ import { inclusiveDurationDays } from "./dateMath.ts";
 import type { TopGanttProject } from "./types.ts";
 import {
   formatValidationIssue,
+  getProjectJsonSchema,
   normalizeHexColor,
   validateProject,
   validateProjectJson,
@@ -199,5 +200,40 @@ describe("validator — schema validation, error formatting & cycle detection", 
     expect(res.data?.members?.[0].color).toBe("#00ff88");
     expect(res.data?.groups[0].color).toBe("#FF0000");
     expect(res.data?.tasks[0].color).toBe("#3366CC");
+  });
+
+  it("preserves forward-compatible unknown fields, rejects blank tags, deduplicates assignees, and generates JSON Schema (L1, L3)", () => {
+    const extended = cloneProject(sampleTemplate) as unknown as Record<
+      string,
+      unknown
+    >;
+    (extended.project as Record<string, unknown>).customOwner = "Platform Team";
+    const firstTask = (extended.tasks as Array<Record<string, unknown>>)[0];
+    firstTask.priority = "P0";
+    firstTask.assigneeIds = ["m_1", "m_1"];
+
+    const okRes = validateProject(extended);
+    expect(okRes.valid).toBe(true);
+    expect(
+      (okRes.data?.project as unknown as Record<string, unknown>).customOwner,
+    ).toBe("Platform Team");
+    expect(
+      (okRes.data?.tasks[0] as unknown as Record<string, unknown>).priority,
+    ).toBe("P0");
+    expect(okRes.data?.tasks[0].assigneeIds).toEqual(["m_1"]);
+    expect(
+      okRes.warnings.some((w) => w.message.includes("Duplicate assignee")),
+    ).toBe(true);
+
+    // Reject blank/whitespace tags
+    const badTagProj = cloneProject(sampleTemplate);
+    badTagProj.tasks[0].tags = ["   "];
+    const badTagRes = validateProject(badTagProj);
+    expect(badTagRes.valid).toBe(false);
+    expect(badTagRes.errors[0].path).toBe("tasks[0].tags[0]");
+
+    const jsonSchema = getProjectJsonSchema();
+    expect(jsonSchema).toHaveProperty("$schema");
+    expect(jsonSchema).toHaveProperty("definitions.TopGanttProject");
   });
 });

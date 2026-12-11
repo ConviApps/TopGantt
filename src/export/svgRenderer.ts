@@ -15,6 +15,7 @@ export interface SvgRenderOptions {
   layout: GanttLayoutModel;
   theme?: ExportThemeMode;
   includeHeader?: boolean;
+  includeLegend?: boolean;
   showProgress?: boolean;
   leftColWidth?: number;
 }
@@ -101,6 +102,7 @@ const FONT_FAMILY =
 
 export const DEFAULT_EXPORT_LEFT_COL_WIDTH = 300;
 export const EXPORT_BANNER_HEIGHT = 64;
+export const EXPORT_LEGEND_HEIGHT = 34;
 export const EXPORT_FOOTER_HEIGHT = 28;
 
 /**
@@ -144,7 +146,7 @@ function renderTitleBanner(
   }
 
   const hasLogo = isEmbeddedDataUrl(project.project.logo);
-  const textX = hasLogo ? 68 : 16;
+  const textX = hasLogo ? 92 : 16;
   const parts: string[] = [];
 
   parts.push(
@@ -157,12 +159,12 @@ function renderTitleBanner(
   if (hasLogo) {
     const logoClipId = `${clipPrefix}-logo-clip`;
     parts.push(
-      `<defs><clipPath id="${logoClipId}"><rect x="16" y="12" width="40" height="40" rx="8" /></clipPath></defs>`,
+      `<defs><clipPath id="${logoClipId}"><rect x="16" y="12" width="64" height="40" rx="6" /></clipPath></defs>`,
     );
     parts.push(
-      `<image x="16" y="12" width="40" height="40" href="${escapeXml(
+      `<image x="16" y="12" width="64" height="40" href="${escapeXml(
         project.project.logo!,
-      )}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${logoClipId})" />`,
+      )}" preserveAspectRatio="xMidYMid meet" clip-path="url(#${logoClipId})" />`,
     );
   }
 
@@ -675,6 +677,64 @@ function renderBarNode(
   return parts.join("\n  ");
 }
 
+function renderLegendStrip(
+  project: TopGanttProject,
+  width: number,
+  y: number,
+  palette: SvgThemePalette,
+): string {
+  const parts: string[] = [];
+  parts.push(
+    `<rect x="0" y="${y}" width="${width}" height="${EXPORT_LEGEND_HEIGHT}" fill="${palette.headerBg}" />`,
+  );
+  parts.push(
+    `<line x1="0" y1="${y}" x2="${width}" y2="${y}" stroke="${palette.border}" stroke-width="1" />`,
+  );
+
+  const cy = y + EXPORT_LEGEND_HEIGHT / 2;
+  let cursorX = 14;
+  const maxCursorX = width - 220;
+
+  parts.push(
+    `<text x="${cursorX}" y="${cy + 3.5}" fill="${palette.textMuted}" font-family="${FONT_FAMILY}" font-size="10" font-weight="700">LEGEND</text>`,
+  );
+  cursorX += 52;
+
+  for (const group of project.groups) {
+    if (cursorX > maxCursorX) {
+      break;
+    }
+    const color = group.color ?? "#4F46E5";
+    const label = truncateText(group.name, 140, 10);
+    parts.push(
+      `<rect x="${cursorX}" y="${cy - 4.5}" width="10" height="9" rx="2" fill="${color}" />`,
+    );
+    cursorX += 14;
+    parts.push(
+      `<text x="${cursorX}" y="${cy + 3.5}" fill="${palette.textSecondary}" font-family="${FONT_FAMILY}" font-size="10" font-weight="500">${escapeXml(
+        label,
+      )}</text>`,
+    );
+    cursorX += Math.ceil(label.length * 10 * 0.56) + 14;
+  }
+
+  // Milestone diamond + dependency key on right side of legend strip
+  const rightItems = [
+    "◆ Milestone",
+    "→ Dependencies (FS / SS / FF / SF)",
+  ];
+  const rightText = rightItems.join("   ·   ");
+  if (width >= 420) {
+    parts.push(
+      `<text x="${width - 14}" y="${cy + 3.5}" text-anchor="end" fill="${palette.textMuted}" font-family="${FONT_FAMILY}" font-size="10" font-weight="500">${escapeXml(
+        rightText,
+      )}</text>`,
+    );
+  }
+
+  return parts.join("\n  ");
+}
+
 /**
  * Generates a completely self-contained, standalone `<svg>` document directly from
  * `calculateGanttLayout()`, using inline SVG attributes only (no Tailwind classes, no foreignObject).
@@ -685,15 +745,18 @@ export function renderGanttSvg(options: SvgRenderOptions): string {
     layout,
     theme = "light",
     includeHeader = true,
+    includeLegend = false,
     showProgress = true,
     leftColWidth = DEFAULT_EXPORT_LEFT_COL_WIDTH,
   } = options;
 
   const palette = getPalette(theme);
   const bannerHeight = includeHeader ? EXPORT_BANNER_HEIGHT : 0;
+  const legendHeight = includeLegend ? EXPORT_LEGEND_HEIGHT : 0;
   const totalWidth = leftColWidth + layout.totalTimelineWidth;
   const bodyHeight = Math.max(layout.totalBodyHeight, 1);
-  const totalHeight = bannerHeight + layout.headerHeight + bodyHeight;
+  const totalHeight =
+    bannerHeight + layout.headerHeight + bodyHeight + legendHeight;
   const visibleTaskCount = layout.rows.filter((r) => r.kind !== "group").length;
 
   const { defs: timelineClipDefs, body: timelineBodySvg } = renderTimelineBody(
@@ -728,6 +791,14 @@ export function renderGanttSvg(options: SvgRenderOptions): string {
     showProgress,
     palette,
   );
+  const legendSvg = includeLegend
+    ? renderLegendStrip(
+        project,
+        totalWidth,
+        bannerHeight + layout.headerHeight + bodyHeight,
+        palette,
+      )
+    : "";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${totalHeight}" viewBox="0 0 ${totalWidth} ${totalHeight}">
   <defs>
@@ -757,6 +828,7 @@ export function renderGanttSvg(options: SvgRenderOptions): string {
   <g transform="translate(${leftColWidth}, ${bannerHeight + layout.headerHeight})" clip-path="url(#${bodyClipId})">
     ${timelineBodySvg}
   </g>
+  ${legendSvg}
   <rect x="0.5" y="0.5" width="${totalWidth - 1}" height="${totalHeight - 1}" fill="none" stroke="${palette.border}" stroke-width="1" />
 </svg>`;
 }

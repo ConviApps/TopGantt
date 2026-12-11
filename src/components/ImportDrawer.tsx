@@ -11,6 +11,7 @@ import {
   applyBatchAvatarFiles,
   isSupportedImageFile,
 } from "../services/avatarPipeline.ts";
+import { useDialogFocusTrap } from "./useDialogFocusTrap.ts";
 
 interface ImportDrawerProps {
   open: boolean;
@@ -50,10 +51,13 @@ export function ImportDrawer({
   onProjectImported,
   onAvatarsUpdated,
 }: ImportDrawerProps) {
+  const drawerRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [feedback, setFeedback] = useState<ImportFeedback | null>(null);
+
+  useDialogFocusTrap(open, drawerRef);
 
   useEffect(() => {
     if (!open) {
@@ -257,6 +261,10 @@ export function ImportDrawer({
       />
 
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
         aria-label="Import Project Drawer"
         className={`relative z-10 flex h-full w-full max-w-md flex-col border-l shadow-2xl ${panelBg}`}
       >

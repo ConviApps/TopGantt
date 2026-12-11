@@ -41,6 +41,7 @@ interface ToolbarProps {
   onConnectDriveSync: () => void;
   onSignOutDrive: () => void;
   onSyncActiveProject: () => Promise<void>;
+  onSyncAllPending: () => Promise<void>;
   onRefreshDriveList: () => Promise<void>;
   onLoadDriveFile: (file: DriveFileMetadata) => Promise<void>;
   onZoomChange: (zoom: ZoomLevel) => void;
@@ -81,6 +82,7 @@ export function Toolbar({
   onConnectDriveSync,
   onSignOutDrive,
   onSyncActiveProject,
+  onSyncAllPending,
   onRefreshDriveList,
   onLoadDriveFile,
   onZoomChange,
@@ -602,11 +604,15 @@ export function Toolbar({
             folderName={driveState.folderName}
             driveFiles={driveState.driveFiles}
             activeRecord={activeRecord}
+            pendingCount={
+              projects.filter((p) => p.syncStatus === "pending").length
+            }
             statusMessage={driveState.statusMessage}
             errorMessage={driveState.errorMessage}
             onConnectSync={onConnectDriveSync}
             onSignOut={onSignOutDrive}
             onSyncActiveProject={onSyncActiveProject}
+            onSyncAllPending={onSyncAllPending}
             onRefreshList={onRefreshDriveList}
             onLoadDriveFile={onLoadDriveFile}
           />

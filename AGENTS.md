@@ -114,9 +114,11 @@ When modifying or extending TopGantt, preserve these invariants:
 ## 4. Essential Commands & F5 Debugging
 
 ```bash
-npm test            # Run all Vitest unit tests (13 files, 56 tests)
-npm run build       # TypeScript check (tsc -b) + Vite production build (dist/ + dist/sw.js)
+npm test            # Run all Vitest unit tests (13 files, 61 tests)
+npm run lint        # Run ESLint across TypeScript, React, E2E & scripts
+npm run build       # TypeScript check (tsc -b) + Vite build (dist/ + CSP + dist/sw.js)
 npm run build:agent # Rebuild dist-agent/mcp-server.mjs & dist-agent/topgantt.mjs (with sourcemaps)
+npm run test:e2e    # Run Playwright browser E2E smoke suite against Vite preview
 npm run dev         # Start Vite dev server at http://localhost:5173/TopGantt/
 ```
 

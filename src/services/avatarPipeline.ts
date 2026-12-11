@@ -1,6 +1,8 @@
 import type { Member, TopGanttProject } from "../engine/types.ts";
 
 export const AVATAR_SIZE_PX = 128;
+export const LOGO_MAX_WIDTH_PX = 256;
+export const LOGO_MAX_HEIGHT_PX = 128;
 
 const SAFE_DATA_IMAGE_RE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/i;
 const SUPPORTED_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i;
@@ -168,21 +170,78 @@ function loadImageElement(blob: Blob): Promise<HTMLImageElement> {
 }
 
 /**
- * Decodes an uploaded image Blob/File and center-crops + resizes it onto an offscreen
- * `128x128` `<canvas>`, returning a WebP Base64 Data URL (with PNG fallback if WebP
- * encoding is unsupported). Neutralizes SVG script payloads and prevents tainted-canvas exports.
+ * Computes aspect-preserving target canvas + source draw geometry for either
+ * square `"cover"` center-cropping (member avatars) or `"contain"` fitting (project logos).
+ */
+export function computeRasterFitGeometry(
+  srcWidth: number,
+  srcHeight: number,
+  maxWidth: number,
+  maxHeight: number,
+  fit: "cover" | "contain",
+): {
+  canvasWidth: number;
+  canvasHeight: number;
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+} {
+  if (fit === "cover") {
+    const cropSide = Math.min(srcWidth, srcHeight);
+    return {
+      canvasWidth: maxWidth,
+      canvasHeight: maxHeight,
+      sx: (srcWidth - cropSide) / 2,
+      sy: (srcHeight - cropSide) / 2,
+      sw: cropSide,
+      sh: cropSide,
+      dx: 0,
+      dy: 0,
+      dw: maxWidth,
+      dh: maxHeight,
+    };
+  }
+
+  const scale = Math.min(maxWidth / srcWidth, maxHeight / srcHeight, 1);
+  const dw = Math.max(1, Math.round(srcWidth * scale));
+  const dh = Math.max(1, Math.round(srcHeight * scale));
+  return {
+    canvasWidth: dw,
+    canvasHeight: dh,
+    sx: 0,
+    sy: 0,
+    sw: srcWidth,
+    sh: srcHeight,
+    dx: 0,
+    dy: 0,
+    dw,
+    dh,
+  };
+}
+
+/**
+ * Decodes an uploaded image Blob/File and resizes it onto an offscreen `<canvas>`,
+ * returning a WebP Base64 Data URL (with PNG fallback if WebP encoding is unsupported).
+ * Neutralizes SVG script payloads and prevents tainted-canvas exports.
  */
 export async function rasterizeImageToDataUrl(
   file: Blob,
   size: number = AVATAR_SIZE_PX,
+  options: { fit?: "cover" | "contain"; maxHeight?: number } = {},
 ): Promise<string> {
   if (typeof document === "undefined") {
     throw new Error("Canvas rasterization requires a browser DOM environment.");
   }
 
+  const fit = options.fit ?? "cover";
+  const maxHeight = options.maxHeight ?? size;
+
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("Unable to acquire 2D canvas context.");
@@ -217,15 +276,30 @@ export async function rasterizeImageToDataUrl(
       throw new Error("Image has zero width or height.");
     }
 
-    // Center-crop square source region
-    const cropSide = Math.min(srcWidth, srcHeight);
-    const sx = (srcWidth - cropSide) / 2;
-    const sy = (srcHeight - cropSide) / 2;
+    const geom = computeRasterFitGeometry(
+      srcWidth,
+      srcHeight,
+      size,
+      maxHeight,
+      fit,
+    );
+    canvas.width = geom.canvasWidth;
+    canvas.height = geom.canvasHeight;
 
-    ctx.clearRect(0, 0, size, size);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(source, sx, sy, cropSide, cropSide, 0, 0, size, size);
+    ctx.drawImage(
+      source,
+      geom.sx,
+      geom.sy,
+      geom.sw,
+      geom.sh,
+      geom.dx,
+      geom.dy,
+      geom.dw,
+      geom.dh,
+    );
 
     const webpUrl = canvas.toDataURL("image/webp", 0.85);
     if (webpUrl.startsWith("data:image/webp;base64,")) {
@@ -235,6 +309,16 @@ export async function rasterizeImageToDataUrl(
   } finally {
     bitmap?.close();
   }
+}
+
+/**
+ * Rasterizes a project logo preserving its original aspect ratio inside a 256×128 box.
+ */
+export async function rasterizeLogoToDataUrl(file: Blob): Promise<string> {
+  return rasterizeImageToDataUrl(file, LOGO_MAX_WIDTH_PX, {
+    fit: "contain",
+    maxHeight: LOGO_MAX_HEIGHT_PX,
+  });
 }
 
 /**
@@ -309,7 +393,10 @@ export async function applyBatchAvatarFiles(
     const logoFile = matchImageFileForLogo(updatedLogo, entries);
     if (logoFile?.file) {
       try {
-        updatedLogo = await getRasterized(logoFile.file);
+        updatedLogo =
+          rasterizer === rasterizeImageToDataUrl
+            ? await rasterizeLogoToDataUrl(logoFile.file)
+            : await getRasterized(logoFile.file);
         logoMatched = true;
       } catch (err) {
         recordFailure(logoFile.file.name, err);

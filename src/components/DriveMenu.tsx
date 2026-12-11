@@ -11,11 +11,13 @@ interface DriveMenuProps {
   folderName: string | null;
   driveFiles: DriveFileMetadata[];
   activeRecord: StoredProjectRecord | null;
+  pendingCount: number;
   statusMessage: string | null;
   errorMessage: string | null;
   onConnectSync: () => void;
   onSignOut: () => void;
   onSyncActiveProject: () => Promise<void>;
+  onSyncAllPending: () => Promise<void>;
   onRefreshList: () => Promise<void>;
   onLoadDriveFile: (file: DriveFileMetadata) => Promise<void>;
 }
@@ -42,11 +44,13 @@ export function DriveMenu({
   folderName,
   driveFiles,
   activeRecord,
+  pendingCount,
   statusMessage,
   errorMessage,
   onConnectSync,
   onSignOut,
   onSyncActiveProject,
+  onSyncAllPending,
   onRefreshList,
   onLoadDriveFile,
 }: DriveMenuProps) {
@@ -170,6 +174,17 @@ export function DriveMenu({
                     ? "Sync Active Project Now"
                     : "Save Active Project to Drive"}
               </button>
+
+              {pendingCount > 0 && (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void onSyncAllPending()}
+                  className={`w-full rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer ${btnBase}`}
+                >
+                  Sync All Pending ({pendingCount})
+                </button>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">

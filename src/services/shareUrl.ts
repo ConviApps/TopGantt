@@ -151,6 +151,17 @@ export async function encodeProjectShareUrl(
   };
 }
 
+function extractHashParam(trimmedHash: string, key: string): string | null {
+  const prefix = `${key}=`;
+  for (const segment of trimmedHash.split("&")) {
+    if (segment.startsWith(prefix)) {
+      const rawValue = segment.slice(prefix.length);
+      return decodeURIComponent(rawValue);
+    }
+  }
+  return null;
+}
+
 /**
  * Parses `#data=...` or `#json=...` from `window.location.hash`, decodes/decompresses
  * the payload, and validates it strictly against `schemaVersion: "1.0"`.
@@ -163,9 +174,26 @@ export async function decodeProjectFromUrlHash(
     return { found: false, valid: false, errors: [], warnings: [] };
   }
 
-  const params = new URLSearchParams(trimmed);
-  const dataParam = params.get("data");
-  const jsonParam = params.get("json");
+  let dataParam: string | null = null;
+  let jsonParam: string | null = null;
+  try {
+    dataParam = extractHashParam(trimmed, "data");
+    jsonParam = extractHashParam(trimmed, "json");
+  } catch (err) {
+    return {
+      found: true,
+      valid: false,
+      errors: [
+        {
+          path: "(url)",
+          message: `Malformed URL hash encoding: ${
+            err instanceof Error ? err.message : "invalid URI sequence"
+          }`,
+        },
+      ],
+      warnings: [],
+    };
+  }
 
   if (!dataParam && !jsonParam) {
     return { found: false, valid: false, errors: [], warnings: [] };

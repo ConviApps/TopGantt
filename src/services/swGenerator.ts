@@ -79,9 +79,10 @@ self.addEventListener("fetch", (event) => {
 
   // Static assets: cache-first, falling back to network and populating cache
   event.respondWith(
-    caches.match(request).then(
+    caches.match(request, { ignoreVary: true }).then(
       (cached) =>
         cached ||
+        caches.match(url.pathname, { ignoreVary: true }) ||
         fetch(request).then((response) => {
           if (response.ok && response.type === "basic") {
             const copy = response.clone();

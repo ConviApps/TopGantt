@@ -8,6 +8,7 @@ import {
   downloadDriveProject,
   evaluateDriveLoadAction,
   findOrCreateAppFolder,
+  isDriveTokenExpired,
   listDriveProjects,
   updateDriveProject,
 } from "./googleDrive.ts";
@@ -275,5 +276,10 @@ describe("googleDrive — Drive API v3, pagination, multipart CRLF & conflict de
     expect(
       evaluateDriveLoadAction(baseRecord, { id: "drive_file_other" }),
     ).toBe("id_collision");
+
+    // Proactive GIS token expiration check (L11)
+    expect(isDriveTokenExpired(null, 1_000_000)).toBe(false);
+    expect(isDriveTokenExpired(1_100_000, 1_000_000)).toBe(false);
+    expect(isDriveTokenExpired(1_020_000, 1_000_000)).toBe(true);
   });
 });

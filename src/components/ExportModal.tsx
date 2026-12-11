@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isValidCalendarDate, dateToDayIndex } from "../engine/dateMath.ts";
 import {
   calculateGanttLayout,
@@ -22,10 +22,12 @@ import {
 import { printGanttSvg } from "../export/printExporter.ts";
 import {
   EXPORT_BANNER_HEIGHT,
+  EXPORT_LEGEND_HEIGHT,
   renderGanttSvg,
   type ExportThemeMode,
 } from "../export/svgRenderer.ts";
 import { downloadProjectJson } from "../services/localDb.ts";
+import { useDialogFocusTrap } from "./useDialogFocusTrap.ts";
 
 export type ExportFormat = "svg" | "png" | "pdf" | "print" | "json";
 
@@ -115,13 +117,18 @@ function ExportModalContent({
     };
   }, [project]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(true, dialogRef);
+
   const [format, setFormat] = useState<ExportFormat>("pdf");
   const [exportZoom, setExportZoom] = useState<ZoomLevel>(viewerZoom);
   const [themeChoice, setThemeChoice] = useState<"light" | "match">("light");
   const [useCustomRange, setUseCustomRange] = useState(false);
+  const [hideOutOfRangeTasks, setHideOutOfRangeTasks] = useState(false);
   const [fromDate, setFromDate] = useState(projectDateBounds.minDate);
   const [toDate, setToDate] = useState(projectDateBounds.maxDate);
   const [includeHeader, setIncludeHeader] = useState(true);
+  const [includeLegend, setIncludeLegend] = useState(true);
   const [exportToggles, setExportToggles] =
     useState<GanttToggles>(viewerToggles);
   const [paperSize, setPaperSize] = useState<PdfPaperSize>("a4");
@@ -169,6 +176,7 @@ function ExportModalContent({
       filters,
       toggles: exportToggles,
       dateRangeOverride,
+      hideOutOfRangeTasks: useCustomRange && hideOutOfRangeTasks,
     });
   }, [
     project,
@@ -178,16 +186,20 @@ function ExportModalContent({
     filters,
     exportToggles,
     useCustomRange,
+    hideOutOfRangeTasks,
     dateRangeError,
     fromDate,
     toDate,
   ]);
 
   const estimatedSvgWidth = 300 + exportLayout.totalTimelineWidth;
+  const legendExtraHeight =
+    format !== "pdf" && includeLegend ? EXPORT_LEGEND_HEIGHT : 0;
   const estimatedSvgHeight =
     (includeHeader ? EXPORT_BANNER_HEIGHT : 0) +
     exportLayout.headerHeight +
-    Math.max(exportLayout.totalBodyHeight, 1);
+    Math.max(exportLayout.totalBodyHeight, 1) +
+    legendExtraHeight;
 
   const pngGuardrail = useMemo(
     () => evaluatePngGuardrail(estimatedSvgWidth, estimatedSvgHeight),
@@ -218,6 +230,7 @@ function ExportModalContent({
       layout: exportLayout,
       theme: resolvedTheme,
       includeHeader,
+      includeLegend,
       showProgress: exportToggles.showProgress,
     });
 
@@ -311,6 +324,8 @@ function ExportModalContent({
       />
 
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Export Gantt Chart"
@@ -455,21 +470,34 @@ function ExportModalContent({
                     </label>
                   </div>
                   {useCustomRange ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="date"
-                        value={fromDate}
-                        onChange={(e) => setFromDate(e.target.value)}
-                        aria-label="Export start date"
-                        className={`rounded-lg border px-2 py-1 text-xs ${inputCls}`}
-                      />
-                      <input
-                        type="date"
-                        value={toDate}
-                        onChange={(e) => setToDate(e.target.value)}
-                        aria-label="Export end date"
-                        className={`rounded-lg border px-2 py-1 text-xs ${inputCls}`}
-                      />
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="date"
+                          value={fromDate}
+                          onChange={(e) => setFromDate(e.target.value)}
+                          aria-label="Export start date"
+                          className={`rounded-lg border px-2 py-1 text-xs ${inputCls}`}
+                        />
+                        <input
+                          type="date"
+                          value={toDate}
+                          onChange={(e) => setToDate(e.target.value)}
+                          aria-label="Export end date"
+                          className={`rounded-lg border px-2 py-1 text-xs ${inputCls}`}
+                        />
+                      </div>
+                      <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={hideOutOfRangeTasks}
+                          onChange={(e) =>
+                            setHideOutOfRangeTasks(e.target.checked)
+                          }
+                          className="rounded border-slate-300 text-indigo-600"
+                        />
+                        <span>Hide tasks outside range</span>
+                      </label>
                     </div>
                   ) : (
                     <div className={`text-xs ${mutedText}`}>
@@ -546,6 +574,17 @@ function ExportModalContent({
                     />
                     <span>Title Header</span>
                   </label>
+                  {format !== "pdf" && (
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeLegend}
+                        onChange={(e) => setIncludeLegend(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Legend</span>
+                    </label>
+                  )}
                   {(
                     [
                       ["showAvatars", "Avatars"],

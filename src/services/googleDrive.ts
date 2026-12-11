@@ -142,14 +142,25 @@ export const isDriveConfigured: boolean = getGoogleClientId().length > 0;
 
 let gisLoadPromise: Promise<boolean> | null = null;
 let cachedTokenClient: GisTokenClient | null = null;
-let activeTokenListener: ((token: string) => void) | null = null;
+let activeTokenListener: ((token: string, expiresAtMs: number | null) => void) | null = null;
 let activeErrorListener: ((message: string) => void) | null = null;
+
+export function isDriveTokenExpired(
+  expiresAtMs: number | null,
+  nowMs: number = Date.now(),
+  skewMs: number = 30_000,
+): boolean {
+  if (expiresAtMs === null) {
+    return false;
+  }
+  return nowMs + skewMs >= expiresAtMs;
+}
 
 /**
  * Sets callbacks invoked when Google Identity Services finishes issuing or failing an access token.
  */
 export function setDriveAuthCallbacks(callbacks: {
-  onToken: (token: string) => void;
+  onToken: (token: string, expiresAtMs: number | null) => void;
   onError: (message: string) => void;
 }): void {
   activeTokenListener = callbacks.onToken;
@@ -180,7 +191,11 @@ function initTokenClientIfReady(): GisTokenClient | null {
         return;
       }
       if (response.access_token) {
-        activeTokenListener?.(response.access_token);
+        const expiresAtMs =
+          typeof response.expires_in === "number" && response.expires_in > 0
+            ? Date.now() + response.expires_in * 1000
+            : null;
+        activeTokenListener?.(response.access_token, expiresAtMs);
       }
     },
     error_callback: (err) => {

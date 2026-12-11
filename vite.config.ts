@@ -37,9 +37,48 @@ function offlineServiceWorkerPlugin(basePath: string): Plugin {
   };
 }
 
+const PRODUCTION_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://accounts.google.com/gsi/client",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://www.googleapis.com https://accounts.google.com",
+  "frame-src https://accounts.google.com",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+].join("; ");
+
+function productionCspPlugin(): Plugin {
+  return {
+    name: 'topgantt-production-csp',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return {
+        html,
+        tags: [
+          {
+            tag: 'meta',
+            attrs: {
+              'http-equiv': 'Content-Security-Policy',
+              content: PRODUCTION_CSP,
+            },
+            injectTo: 'head-prepend',
+          },
+        ],
+      };
+    },
+  };
+}
+
 export default defineConfig({
   base: '/TopGantt/',
-  plugins: [react(), tailwindcss(), offlineServiceWorkerPlugin('/TopGantt/')],
+  plugins: [
+    react(),
+    tailwindcss(),
+    productionCspPlugin(),
+    offlineServiceWorkerPlugin('/TopGantt/'),
+  ],
   build: {
     rollupOptions: {
       output: {

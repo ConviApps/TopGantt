@@ -5,6 +5,7 @@ import { calculateGanttLayout } from "../engine/layout.ts";
 import type { ZoomLevel } from "../engine/types.ts";
 import {
   formatValidationIssue,
+  getProjectJsonSchema,
   validateProjectJson,
 } from "../engine/validator.ts";
 import { renderGanttSvg, type ExportThemeMode } from "../export/svgRenderer.ts";
@@ -43,7 +44,7 @@ function printHelp(): void {
   console.log(`TopGantt CLI — Validate, render SVG, and build #data= share URLs
 
 Usage:
-  topgantt schema
+  topgantt schema [--json-schema]
   topgantt validate <project.json>
   topgantt render <project.json> [--out <chart.svg>] [--zoom day|week|month|quarter] [--theme light|dark]
   topgantt url <project.json> [--base-url <url>] [--keep-avatars]
@@ -67,7 +68,11 @@ async function run(): Promise<void> {
   }
 
   if (command === "schema") {
-    console.log(JSON.stringify(sampleTemplateRaw, null, 2));
+    if (rest.includes("--json-schema")) {
+      console.log(JSON.stringify(getProjectJsonSchema(), null, 2));
+    } else {
+      console.log(JSON.stringify(sampleTemplateRaw, null, 2));
+    }
     return;
   }
 

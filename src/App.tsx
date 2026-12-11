@@ -24,6 +24,7 @@ import {
   evaluateDriveLoadAction,
   findOrCreateAppFolder,
   isDriveConfigured,
+  isDriveTokenExpired,
   listDriveProjects,
   preloadGoogleIdentityServices,
   requestDriveAccessTokenSync,
@@ -114,6 +115,9 @@ export function App() {
 
   // Google Drive state (token kept strictly in memory)
   const [driveAccessToken, setDriveAccessToken] = useState<string | null>(null);
+  const [driveTokenExpiresAt, setDriveTokenExpiresAt] = useState<number | null>(
+    null,
+  );
   const [driveAuthExpired, setDriveAuthExpired] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveFolder, setDriveFolder] = useState<DriveFolderInfo | null>(null);
@@ -127,6 +131,8 @@ export function App() {
 
   const driveTokenRef = useRef<string | null>(null);
   driveTokenRef.current = driveAccessToken;
+  const activeRecordIdRef = useRef<string | null>(activeRecordId);
+  activeRecordIdRef.current = activeRecordId;
 
   const [zoom, setZoom] = useState<ZoomLevel>(
     fallbackSample?.project.defaultZoom ?? "week",
@@ -246,8 +252,9 @@ export function App() {
     }
 
     setDriveAuthCallbacks({
-      onToken: (token) => {
+      onToken: (token, expiresAtMs) => {
         setDriveAccessToken(token);
+        setDriveTokenExpiresAt(expiresAtMs);
         setDriveAuthExpired(false);
         setDriveErrorMsg(null);
         setDriveStatusMsg("Connected to Google Drive.");
@@ -260,6 +267,24 @@ export function App() {
 
     void preloadGoogleIdentityServices();
   }, [refreshDriveWorkspace]);
+
+  // Proactively mark GIS access token expired when `expires_in` elapses (L11)
+  useEffect(() => {
+    if (!driveAccessToken || driveTokenExpiresAt === null) {
+      return;
+    }
+    const msUntilExpiry = Math.max(0, driveTokenExpiresAt - Date.now() - 30_000);
+    const timer = setTimeout(() => {
+      setDriveAccessToken(null);
+      setDriveTokenExpiresAt(null);
+      setDriveAuthExpired(true);
+      setDriveStatusMsg(null);
+      setDriveErrorMsg(
+        "Google Drive session expired. Reconnect Google Drive to sync.",
+      );
+    }, msUntilExpiry);
+    return () => clearTimeout(timer);
+  }, [driveAccessToken, driveTokenExpiresAt]);
 
   // Boot IndexedDB, seed sample project on first run, and subscribe to multi-tab sync
   useEffect(() => {
@@ -369,23 +394,20 @@ export function App() {
       void (async () => {
         const latestList = await localDb.listProjects();
         setProjects(latestList);
-        setActiveRecordId((currentId) => {
-          if (event.projectId === currentId) {
-            if (event.type === "PROJECT_DELETED") {
-              const fallback = latestList[0];
-              if (fallback) {
-                activateProjectState(fallback.data, true);
-                return fallback.id;
-              }
-            } else {
-              const updated = latestList.find((r) => r.id === currentId);
-              if (updated) {
-                setActiveProject(updated.data);
-              }
+        const currentId = activeRecordIdRef.current;
+        if (event.projectId === currentId) {
+          if (event.type === "PROJECT_DELETED") {
+            const fallback = latestList[0];
+            if (fallback) {
+              activateProjectState(fallback.data, true);
+            }
+          } else {
+            const updated = latestList.find((r) => r.id === currentId);
+            if (updated) {
+              setActiveProject(updated.data);
             }
           }
-          return currentId;
-        });
+        }
       })();
     });
 
@@ -733,6 +755,7 @@ export function App() {
   const handleSignOutDrive = useCallback(() => {
     revokeDriveToken(driveTokenRef.current);
     setDriveAccessToken(null);
+    setDriveTokenExpiresAt(null);
     setDriveAuthExpired(false);
     setDriveFolder(null);
     setDriveFiles([]);
@@ -740,8 +763,26 @@ export function App() {
     setDriveErrorMsg(null);
   }, []);
 
-  const handleSyncActiveProject = useCallback(async () => {
+  const ensureActiveDriveToken = useCallback((): string | null => {
     const token = driveTokenRef.current;
+    if (!token) {
+      return null;
+    }
+    if (isDriveTokenExpired(driveTokenExpiresAt)) {
+      setDriveAccessToken(null);
+      setDriveTokenExpiresAt(null);
+      setDriveAuthExpired(true);
+      setDriveStatusMsg(null);
+      setDriveErrorMsg(
+        "Google Drive session expired. Reconnect Google Drive to sync.",
+      );
+      return null;
+    }
+    return token;
+  }, [driveTokenExpiresAt]);
+
+  const handleSyncActiveProject = useCallback(async () => {
+    const token = ensureActiveDriveToken();
     if (!token || !activeRecord) {
       return;
     }
@@ -835,7 +876,85 @@ export function App() {
     } finally {
       setDriveBusy(false);
     }
-  }, [activeRecord, driveFolder, handleDriveError]);
+  }, [activeRecord, driveFolder, ensureActiveDriveToken, handleDriveError]);
+
+  const handleSyncAllPending = useCallback(async () => {
+    const token = ensureActiveDriveToken();
+    if (!token) {
+      return;
+    }
+    const pendingRecords = projects.filter((r) => r.syncStatus === "pending");
+    if (pendingRecords.length === 0) {
+      return;
+    }
+
+    setDriveBusy(true);
+    setDriveErrorMsg(null);
+    setDriveStatusMsg(`Syncing ${pendingRecords.length} pending project(s)...`);
+
+    try {
+      const folder = driveFolder ?? (await findOrCreateAppFolder(token));
+      setDriveFolder(folder);
+      let syncedCount = 0;
+
+      for (const rec of pendingRecords) {
+        if (!rec.driveFileId) {
+          const created = await createDriveProject(folder.id, rec.data, token);
+          await localDb.saveProject(rec.data, {
+            syncStatus: "synced",
+            driveFileId: created.id,
+            driveModifiedTime: created.modifiedTime,
+            driveMd5Checksum: created.md5Checksum ?? null,
+          });
+          syncedCount += 1;
+          continue;
+        }
+
+        const updateRes = await updateDriveProject(
+          rec.driveFileId,
+          rec.data,
+          token,
+          {
+            driveModifiedTime: rec.driveModifiedTime,
+            driveMd5Checksum: rec.driveMd5Checksum,
+          },
+        );
+        if (updateRes.status === "conflict") {
+          await localDb.saveProject(rec.data, { syncStatus: "conflict" });
+          const updatedList = await localDb.listProjects();
+          setProjects(updatedList);
+          setConflictState({
+            localRecord:
+              updatedList.find((r) => r.id === rec.id) ?? {
+                ...rec,
+                syncStatus: "conflict",
+              },
+            remoteFile: updateRes.remoteFile,
+          });
+          setDriveStatusMsg(
+            `Synced ${syncedCount} project(s); stopped on conflict for "${rec.title}".`,
+          );
+          return;
+        }
+
+        await localDb.saveProject(rec.data, {
+          syncStatus: "synced",
+          driveFileId: updateRes.file.id,
+          driveModifiedTime: updateRes.file.modifiedTime,
+          driveMd5Checksum: updateRes.file.md5Checksum ?? null,
+        });
+        syncedCount += 1;
+      }
+
+      setProjects(await localDb.listProjects());
+      setDriveFiles(await listDriveProjects(folder.id, token));
+      setDriveStatusMsg(`Synced all ${syncedCount} pending project(s) to Drive.`);
+    } catch (err) {
+      handleDriveError(err);
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [driveFolder, ensureActiveDriveToken, handleDriveError, projects]);
 
   const handleLoadDriveFile = useCallback(
     async (file: DriveFileMetadata) => {
@@ -1093,6 +1212,7 @@ export function App() {
         onConnectDriveSync={handleConnectDriveSync}
         onSignOutDrive={handleSignOutDrive}
         onSyncActiveProject={handleSyncActiveProject}
+        onSyncAllPending={handleSyncAllPending}
         onRefreshDriveList={async () => {
           if (driveTokenRef.current) {
             await refreshDriveWorkspace(driveTokenRef.current);

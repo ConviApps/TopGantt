@@ -18,12 +18,22 @@ export const MOBILE_CANVAS_MAX_PIXELS = 4_096 * 4_096; // 16,777,216 px
 
 const DPR_CANDIDATES = [2, 1.5, 1] as const;
 
-export function detectMobileDevice(): boolean {
-  if (typeof navigator === "undefined") {
-    return false;
+export function detectMobileDevice(
+  uaOverride?: string,
+  maxTouchPointsOverride?: number,
+): boolean {
+  const ua =
+    uaOverride ??
+    (typeof navigator !== "undefined" ? navigator.userAgent || "" : "");
+  const touchPoints =
+    maxTouchPointsOverride ??
+    (typeof navigator !== "undefined" ? navigator.maxTouchPoints || 0 : 0);
+
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) {
+    return true;
   }
-  const ua = navigator.userAgent || "";
-  return /iPhone|iPad|iPod|Android/i.test(ua);
+  // iPadOS 13+ reports a Macintosh user agent with multi-touch support.
+  return touchPoints > 1 && /Macintosh/i.test(ua);
 }
 
 /**

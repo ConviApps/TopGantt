@@ -127,15 +127,15 @@ export function GanttViewer({
     }
   }, []);
 
-  // Draggable vertical splitter between 200px and 520px
-  const handleSplitterMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+  // Draggable vertical splitter supporting mouse/touch pointer events + keyboard arrows
+  const handleSplitterPointerDown = useCallback(
+    (e: React.PointerEvent) => {
       e.preventDefault();
       const startX = e.clientX;
       const startWidth = leftPaneWidth;
       setIsDraggingSplitter(true);
 
-      const handleMouseMove = (moveEvent: MouseEvent) => {
+      const handlePointerMove = (moveEvent: PointerEvent) => {
         const delta = moveEvent.clientX - startX;
         const clamped = Math.min(
           MAX_LEFT_PANE_WIDTH,
@@ -144,14 +144,40 @@ export function GanttViewer({
         onLeftPaneWidthChange(clamped);
       };
 
-      const handleMouseUp = () => {
+      const handlePointerUp = () => {
         setIsDraggingSplitter(false);
-        window.removeEventListener("mousemove", handleMouseMove);
-        window.removeEventListener("mouseup", handleMouseUp);
+        window.removeEventListener("pointermove", handlePointerMove);
+        window.removeEventListener("pointerup", handlePointerUp);
+        window.removeEventListener("pointercancel", handlePointerUp);
       };
 
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
+      window.addEventListener("pointermove", handlePointerMove);
+      window.addEventListener("pointerup", handlePointerUp);
+      window.addEventListener("pointercancel", handlePointerUp);
+    },
+    [leftPaneWidth, onLeftPaneWidthChange],
+  );
+
+  const handleSplitterKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const step = e.shiftKey ? 32 : 16;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        onLeftPaneWidthChange(
+          Math.max(MIN_LEFT_PANE_WIDTH, leftPaneWidth - step),
+        );
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        onLeftPaneWidthChange(
+          Math.min(MAX_LEFT_PANE_WIDTH, leftPaneWidth + step),
+        );
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        onLeftPaneWidthChange(MIN_LEFT_PANE_WIDTH);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        onLeftPaneWidthChange(MAX_LEFT_PANE_WIDTH);
+      }
     },
     [leftPaneWidth, onLeftPaneWidthChange],
   );
@@ -172,6 +198,14 @@ export function GanttViewer({
       });
     },
     [groupNameMap, memberMap],
+  );
+
+  const openBarTooltipFromFocus = useCallback(
+    (bar: LayoutBar, target: HTMLElement) => {
+      const rect = target.getBoundingClientRect();
+      openBarTooltip(bar, rect.left + rect.width / 2, rect.bottom);
+    },
+    [openBarTooltip],
   );
 
   const moveBarTooltip = useCallback((clientX: number, clientY: number) => {
@@ -373,16 +407,18 @@ export function GanttViewer({
         </div>
       </div>
 
-      {/* Draggable Vertical Splitter */}
+      {/* Draggable & Keyboard-Accessible Vertical Splitter */}
       <div
         role="separator"
+        tabIndex={0}
         aria-orientation="vertical"
         aria-label="Resize task list panel"
         aria-valuemin={MIN_LEFT_PANE_WIDTH}
         aria-valuemax={MAX_LEFT_PANE_WIDTH}
         aria-valuenow={leftPaneWidth}
-        onMouseDown={handleSplitterMouseDown}
-        className={`relative z-20 w-1.5 shrink-0 cursor-col-resize transition-colors ${
+        onPointerDown={handleSplitterPointerDown}
+        onKeyDown={handleSplitterKeyDown}
+        className={`relative z-20 w-1.5 shrink-0 cursor-col-resize touch-none transition-colors focus:outline-none focus:bg-indigo-500 ${
           isDraggingSplitter
             ? "bg-indigo-500"
             : darkMode
@@ -588,6 +624,8 @@ export function GanttViewer({
                 return (
                   <div key={`bar-${bar.rowId}`}>
                     <div
+                      tabIndex={0}
+                      aria-label={`Group summary: ${bar.progress}%`}
                       style={{
                         left: bar.x,
                         top: bar.y,
@@ -601,7 +639,11 @@ export function GanttViewer({
                         moveBarTooltip(e.clientX, e.clientY)
                       }
                       onMouseLeave={closeBarTooltip}
-                      className="absolute z-20 cursor-pointer group"
+                      onFocus={(e) =>
+                        openBarTooltipFromFocus(bar, e.currentTarget)
+                      }
+                      onBlur={closeBarTooltip}
+                      className="absolute z-20 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded-full"
                     >
                       {/* Rollup Track */}
                       <div
@@ -654,6 +696,8 @@ export function GanttViewer({
                   {/* Task Bar or Milestone Diamond */}
                   {isMilestone ? (
                     <div
+                      tabIndex={0}
+                      aria-label={`Milestone: ${bar.task?.name ?? bar.labelText} (${bar.startDate})`}
                       style={{
                         left: bar.x,
                         top: bar.y,
@@ -668,12 +712,18 @@ export function GanttViewer({
                         moveBarTooltip(e.clientX, e.clientY)
                       }
                       onMouseLeave={closeBarTooltip}
-                      className={`absolute z-20 cursor-pointer rotate-45 rounded-[3px] shadow-sm transition-transform hover:scale-110 ring-2 ${
+                      onFocus={(e) =>
+                        openBarTooltipFromFocus(bar, e.currentTarget)
+                      }
+                      onBlur={closeBarTooltip}
+                      className={`absolute z-20 cursor-pointer rotate-45 rounded-[3px] shadow-sm transition-transform hover:scale-110 focus:scale-110 focus:outline-none ring-2 ${
                         darkMode ? "ring-slate-950" : "ring-white"
                       }`}
                     />
                   ) : (
                     <div
+                      tabIndex={0}
+                      aria-label={`Task: ${bar.task?.name ?? bar.labelText} (${bar.startDate} to ${bar.endDate}, ${bar.progress}%)`}
                       style={{
                         left: bar.x,
                         top: bar.y,
@@ -690,7 +740,11 @@ export function GanttViewer({
                         moveBarTooltip(e.clientX, e.clientY)
                       }
                       onMouseLeave={closeBarTooltip}
-                      className="absolute z-20 cursor-pointer overflow-hidden rounded-[6px] shadow-sm transition-shadow hover:ring-2 hover:ring-indigo-400/80"
+                      onFocus={(e) =>
+                        openBarTooltipFromFocus(bar, e.currentTarget)
+                      }
+                      onBlur={closeBarTooltip}
+                      className="absolute z-20 cursor-pointer overflow-hidden rounded-[6px] shadow-sm transition-shadow hover:ring-2 hover:ring-indigo-400/80 focus:outline-none focus:ring-2 focus:ring-indigo-400"
                     >
                       {showProgress && bar.progressWidth > 0 && (
                         <div

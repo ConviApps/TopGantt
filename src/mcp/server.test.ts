@@ -43,9 +43,13 @@ describe("mcp/server — TopGantt MCP tools for cross-project AI agents", () => 
       const schemaJson = JSON.parse(schemaText) as {
         schemaVersion: string;
         starterTemplate: unknown;
+        jsonSchema?: Record<string, unknown>;
       };
       expect(schemaJson.schemaVersion).toBe("1.0");
       expect(schemaJson.starterTemplate).toBeDefined();
+      expect(schemaJson.jsonSchema).toHaveProperty(
+        "definitions.TopGanttProject",
+      );
 
       // 2. validate_gantt_project (valid & invalid)
       const validRes = await client.callTool({

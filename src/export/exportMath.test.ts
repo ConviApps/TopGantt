@@ -6,6 +6,7 @@ import { calculatePdfTiles } from "./pdfExporter.ts";
 import {
   DESKTOP_CANVAS_MAX_DIMENSION,
   MOBILE_CANVAS_MAX_DIMENSION,
+  detectMobileDevice,
   evaluatePngGuardrail,
 } from "./pngExporter.ts";
 
@@ -81,6 +82,20 @@ describe("exportMath — PNG guardrails & PDF tiling geometry", () => {
       true,
     );
     expect(mobileBlocked.allowed).toBe(false);
+
+    // iPadOS Safari reports a Macintosh UA with touch points > 1 (L5)
+    expect(
+      detectMobileDevice(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
+        5,
+      ),
+    ).toBe(true);
+    expect(
+      detectMobileDevice(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
+        0,
+      ),
+    ).toBe(false);
   });
 
   it("partitions PDF pages strictly on whole row boundaries and contiguous horizontal timeline tiles", () => {

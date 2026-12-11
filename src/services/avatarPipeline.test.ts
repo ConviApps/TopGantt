@@ -4,6 +4,7 @@ import type { Member, TopGanttProject } from "../engine/types.ts";
 import {
   applyBatchAvatarFiles,
   clearMemberAvatar,
+  computeRasterFitGeometry,
   countUnmatchedAvatars,
   isEmbeddedDataUrl,
   matchImageFileForLogo,
@@ -162,5 +163,19 @@ describe("avatarPipeline — 4-tier matching priority", () => {
         report.project.members?.find((m) => m.id === "m_sarah")?.avatar,
       ),
     ).toBe(true);
+  });
+
+  it("preserves wide logo aspect ratio in contain mode while square-cropping avatars in cover mode (L4)", () => {
+    const avatarGeom = computeRasterFitGeometry(400, 200, 128, 128, "cover");
+    expect(avatarGeom.canvasWidth).toBe(128);
+    expect(avatarGeom.canvasHeight).toBe(128);
+    expect(avatarGeom.sw).toBe(200);
+    expect(avatarGeom.sx).toBe(100);
+
+    const logoGeom = computeRasterFitGeometry(500, 100, 256, 128, "contain");
+    expect(logoGeom.canvasWidth).toBe(256);
+    expect(logoGeom.canvasHeight).toBe(51);
+    expect(logoGeom.sx).toBe(0);
+    expect(logoGeom.sw).toBe(500);
   });
 });

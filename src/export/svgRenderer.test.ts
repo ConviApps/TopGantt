@@ -74,8 +74,28 @@ describe("svgRenderer — standalone & tiled vector SVG generation", () => {
 
     expect(svg).toContain("<clipPath id=");
     expect(svg).toContain(`href="${sampleDataUrl}"`);
+    expect(svg).toContain('preserveAspectRatio="xMidYMid meet"');
     // Marcus Rivera has no embedded Data URL -> deterministic initials fallback
     expect(svg).toContain(">MR</text>");
+  });
+
+  it("renders a compact group & dependency legend strip when includeLegend is enabled", () => {
+    const layout = calculateGanttLayout(sampleProject, createViewState());
+    const withoutLegend = renderGanttSvg({
+      project: sampleProject,
+      layout,
+      includeLegend: false,
+    });
+    const withLegend = renderGanttSvg({
+      project: sampleProject,
+      layout,
+      includeLegend: true,
+    });
+
+    expect(withoutLegend).not.toContain(">LEGEND</text>");
+    expect(withLegend).toContain(">LEGEND</text>");
+    expect(withLegend).toContain("1. Discovery");
+    expect(withLegend).toContain("Dependencies (FS / SS / FF / SF)");
   });
 
   it("supports custom dateRangeOverride cropping and tiled SVG rendering", () => {

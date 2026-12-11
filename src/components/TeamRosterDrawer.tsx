@@ -11,6 +11,7 @@ import {
   isSupportedImageFile,
   updateMemberAvatar,
 } from "../services/avatarPipeline.ts";
+import { useDialogFocusTrap } from "./useDialogFocusTrap.ts";
 
 interface TeamRosterDrawerProps {
   open: boolean;
@@ -40,10 +41,13 @@ export function TeamRosterDrawer({
   onClose,
   onProjectUpdated,
 }: TeamRosterDrawerProps) {
+  const drawerRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [targetMemberId, setTargetMemberId] = useState<string | null>(null);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useDialogFocusTrap(open, drawerRef);
 
   useEffect(() => {
     if (!open) {
@@ -114,6 +118,10 @@ export function TeamRosterDrawer({
       />
 
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
         aria-label="Team Roster Drawer"
         className={`relative z-10 flex h-full w-full max-w-md flex-col border-l shadow-2xl ${panelBg}`}
       >

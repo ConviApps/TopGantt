@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
 import { dateToDayIndex, isValidCalendarDate } from "./dateMath.ts";
 import type { TopGanttProject } from "./types.ts";
 
@@ -75,52 +76,62 @@ const imageSourceSchema = z
     }
   });
 
-const projectMetadataSchema = z.object({
-  id: z.string().trim().min(1, "Project id is required."),
-  title: z.string().trim().min(1, "Project title is required."),
-  subtitle: z.string().optional(),
-  logo: imageSourceSchema.nullable().optional(),
-  defaultZoom: z.enum(["day", "week", "month", "quarter"]).optional(),
-});
+const projectMetadataSchema = z
+  .object({
+    id: z.string().trim().min(1, "Project id is required."),
+    title: z.string().trim().min(1, "Project title is required."),
+    subtitle: z.string().optional(),
+    logo: imageSourceSchema.nullable().optional(),
+    defaultZoom: z.enum(["day", "week", "month", "quarter"]).optional(),
+  })
+  .passthrough();
 
-const projectSettingsSchema = z.object({
-  workdays: z
-    .array(
-      z
-        .number()
-        .int("Workday entries must be integers from 0 (Sun) to 6 (Sat).")
-        .min(0, "Workday entries must be between 0 and 6.")
-        .max(6, "Workday entries must be between 0 and 6."),
-    )
-    .optional(),
-  showWeekends: z.boolean().optional(),
-  showTodayLine: z.boolean().optional(),
-  todayDate: calendarDateSchema.optional(),
-  showProgress: z.boolean().optional(),
-  showAvatars: z.boolean().optional(),
-  showDependencies: z.boolean().optional(),
-  showGroupRollups: z.boolean().optional(),
-});
+const projectSettingsSchema = z
+  .object({
+    workdays: z
+      .array(
+        z
+          .number()
+          .int("Workday entries must be integers from 0 (Sun) to 6 (Sat).")
+          .min(0, "Workday entries must be between 0 and 6.")
+          .max(6, "Workday entries must be between 0 and 6."),
+      )
+      .optional(),
+    showWeekends: z.boolean().optional(),
+    showTodayLine: z.boolean().optional(),
+    todayDate: calendarDateSchema.optional(),
+    showProgress: z.boolean().optional(),
+    showAvatars: z.boolean().optional(),
+    showDependencies: z.boolean().optional(),
+    showGroupRollups: z.boolean().optional(),
+  })
+  .passthrough();
 
-const memberSchema = z.object({
-  id: z.string().trim().min(1, "Member id is required."),
-  name: z.string().trim().min(1, "Member name is required."),
-  role: z.string().optional(),
-  avatar: imageSourceSchema.nullable().optional(),
-  color: hexColorSchema.optional(),
-});
+const memberSchema = z
+  .object({
+    id: z.string().trim().min(1, "Member id is required."),
+    name: z.string().trim().min(1, "Member name is required."),
+    role: z.string().optional(),
+    avatar: imageSourceSchema.nullable().optional(),
+    color: hexColorSchema.optional(),
+  })
+  .passthrough();
 
-const groupSchema = z.object({
-  id: z.string().trim().min(1, "Group id is required."),
-  name: z.string().trim().min(1, "Group name is required."),
-  color: hexColorSchema.optional(),
-  collapsed: z.boolean().optional(),
-});
+const groupSchema = z
+  .object({
+    id: z.string().trim().min(1, "Group id is required."),
+    name: z.string().trim().min(1, "Group name is required."),
+    color: hexColorSchema.optional(),
+    collapsed: z.boolean().optional(),
+  })
+  .passthrough();
 
-const dependencySchema = z.object({
-  targetId: z.string().trim().min(1, "Dependency targetId is required."),
-  type: z.enum(["FS", "SS", "FF", "SF"]).optional(),
-});
+const dependencySchema = z
+  .object({
+    targetId: z.string().trim().min(1, "Dependency targetId is required."),
+    type: z.enum(["FS", "SS", "FF", "SF"]).optional(),
+  })
+  .passthrough();
 
 const taskSchema = z
   .object({
@@ -145,9 +156,14 @@ const taskSchema = z
     color: hexColorSchema.optional(),
     assigneeIds: z.array(z.string().trim().min(1)).optional(),
     dependencies: z.array(dependencySchema).optional(),
-    tags: z.array(z.string()).optional(),
+    tags: z
+      .array(
+        z.string().trim().min(1, "Tags cannot be empty or whitespace-only."),
+      )
+      .optional(),
     notes: z.string().optional(),
   })
+  .passthrough()
   .superRefine((task, ctx) => {
     const taskType = task.type ?? "task";
     if (taskType === "task" && task.endDate === undefined) {
@@ -172,18 +188,30 @@ const taskSchema = z
     }
   });
 
-export const topGanttProjectSchema = z.object({
-  schemaVersion: z.literal("1.0", {
-    errorMap: () => ({
-      message: 'schemaVersion must be "1.0".',
+export const topGanttProjectSchema = z
+  .object({
+    schemaVersion: z.literal("1.0", {
+      errorMap: () => ({
+        message: 'schemaVersion must be "1.0".',
+      }),
     }),
-  }),
-  project: projectMetadataSchema,
-  settings: projectSettingsSchema.optional(),
-  members: z.array(memberSchema).optional(),
-  groups: z.array(groupSchema),
-  tasks: z.array(taskSchema),
-});
+    project: projectMetadataSchema,
+    settings: projectSettingsSchema.optional(),
+    members: z.array(memberSchema).optional(),
+    groups: z.array(groupSchema),
+    tasks: z.array(taskSchema),
+  })
+  .passthrough();
+
+/**
+ * Generates a standard JSON Schema representation of the TopGantt `schemaVersion: "1.0"` contract.
+ */
+export function getProjectJsonSchema(): Record<string, unknown> {
+  return zodToJsonSchema(topGanttProjectSchema, {
+    name: "TopGanttProject",
+    $refStrategy: "none",
+  }) as Record<string, unknown>;
+}
 
 /**
  * Formats a Zod path array into a human-readable dot/bracket path,
@@ -291,9 +319,19 @@ export function validateProject(input: unknown): ValidationResult {
     groups: parsed.data.groups.map((g) =>
       g.color ? { ...g, color: normalizeHexColor(g.color) } : g,
     ),
-    tasks: parsed.data.tasks.map((t) =>
-      t.color ? { ...t, color: normalizeHexColor(t.color) } : t,
-    ),
+    tasks: parsed.data.tasks.map((t) => {
+      const normalizedColor = t.color ? normalizeHexColor(t.color) : t.color;
+      const dedupedAssignees = t.assigneeIds
+        ? Array.from(new Set(t.assigneeIds))
+        : undefined;
+      return {
+        ...t,
+        ...(t.color !== undefined ? { color: normalizedColor } : {}),
+        ...(t.assigneeIds !== undefined
+          ? { assigneeIds: dedupedAssignees }
+          : {}),
+      };
+    }),
   };
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
@@ -369,7 +407,16 @@ export function validateProject(input: unknown): ValidationResult {
       }
     }
 
-    (task.assigneeIds ?? []).forEach((assigneeId, aIdx) => {
+    const seenAssignees = new Set<string>();
+    (parsed.data.tasks[idx].assigneeIds ?? []).forEach((assigneeId, aIdx) => {
+      if (seenAssignees.has(assigneeId)) {
+        warnings.push({
+          path: `tasks[${idx}].assigneeIds[${aIdx}]`,
+          message: `Duplicate assignee "${assigneeId}" was deduplicated.`,
+        });
+        return;
+      }
+      seenAssignees.add(assigneeId);
       if (!memberIds.has(assigneeId)) {
         warnings.push({
           path: `tasks[${idx}].assigneeIds[${aIdx}]`,

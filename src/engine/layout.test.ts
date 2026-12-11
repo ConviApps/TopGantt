@@ -303,4 +303,43 @@ describe("layout — calculateGanttLayout", () => {
     expect(groupRow?.rollup?.endDate).toBe("2026-05-11");
     expect(groupRow?.rollup?.progress).toBe(100);
   });
+
+  it("supports pure todayDate injection and hides out-of-range tasks & bleeding labels on cropped exports (L6, L13)", () => {
+    const noSettingsToday: TopGanttProject = JSON.parse(
+      JSON.stringify(sampleProject),
+    ) as TopGanttProject;
+    delete noSettingsToday.settings?.todayDate;
+
+    const injected = calculateGanttLayout(
+      noSettingsToday,
+      createBaseViewState({ todayDate: "2026-04-10" }),
+    );
+    expect(injected.todayDate).toBe("2026-04-10");
+    expect(injected.todayLineX).not.toBeNull();
+
+    // Crop strictly to May 2026 -> March tasks are completely left of the window
+    const croppedKeepRows = calculateGanttLayout(
+      sampleProject,
+      createBaseViewState({
+        dateRangeOverride: { startDate: "2026-05-01", endDate: "2026-05-18" },
+        hideOutOfRangeTasks: false,
+      }),
+    );
+    // Out-of-window bar must not emit a phantom right-side label into the cropped pane
+    expect(croppedKeepRows.barByTaskId.has("t_kickoff")).toBe(false);
+
+    const croppedHideRows = calculateGanttLayout(
+      sampleProject,
+      createBaseViewState({
+        dateRangeOverride: { startDate: "2026-05-01", endDate: "2026-05-18" },
+        hideOutOfRangeTasks: true,
+      }),
+    );
+    expect(
+      croppedHideRows.rows.some((r) => r.id === "g_discovery"),
+    ).toBe(false);
+    expect(
+      croppedHideRows.rows.some((r) => r.id === "t_kickoff"),
+    ).toBe(false);
+  });
 });

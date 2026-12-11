@@ -13,6 +13,7 @@ import { calculateGanttLayout } from "../engine/layout.ts";
 import type { TopGanttProject } from "../engine/types.ts";
 import {
   formatValidationIssue,
+  getProjectJsonSchema,
   validateProject,
   validateProjectJson,
   type ValidationResult,
@@ -73,7 +74,7 @@ function summarizeProject(project: TopGanttProject) {
 export function createTopGanttMcpServer(): McpServer {
   const server = new McpServer({
     name: "topgantt",
-    version: "0.2.0",
+    version: "1.0.0",
   });
 
   server.registerTool(
@@ -95,6 +96,7 @@ export function createTopGanttMcpServer(): McpServer {
           "Hex colors must match #RGB or #RRGGBB. Never put external http/https URLs in member.avatar or project.logo (use null or filenames).",
         ],
         starterTemplate: sampleTemplateRaw,
+        jsonSchema: getProjectJsonSchema(),
       };
 
       return {
