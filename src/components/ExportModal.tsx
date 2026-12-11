@@ -72,6 +72,13 @@ const FORMAT_OPTIONS: Array<{
   },
 ];
 
+const ZOOM_SCALE_OPTIONS: Array<{ value: ZoomLevel; label: string }> = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+  { value: "quarter", label: "Quarter" },
+];
+
 export function ExportModal({
   open,
   project,
@@ -102,6 +109,7 @@ export function ExportModal({
   }, [project]);
 
   const [format, setFormat] = useState<ExportFormat>("pdf");
+  const [exportZoom, setExportZoom] = useState<ZoomLevel>(viewerZoom);
   const [themeChoice, setThemeChoice] = useState<"light" | "match">("light");
   const [useCustomRange, setUseCustomRange] = useState(false);
   const [fromDate, setFromDate] = useState(projectDateBounds.minDate);
@@ -119,12 +127,13 @@ export function ExportModal({
     if (!open) {
       return;
     }
+    setExportZoom(viewerZoom);
     setFromDate(projectDateBounds.minDate);
     setToDate(projectDateBounds.maxDate);
     setExportToggles(viewerToggles);
     setStatusMessage(null);
     setErrorMessage(null);
-  }, [open, projectDateBounds, viewerToggles]);
+  }, [open, viewerZoom, projectDateBounds, viewerToggles]);
 
   useEffect(() => {
     if (!open) {
@@ -162,7 +171,7 @@ export function ExportModal({
         : undefined;
 
     return calculateGanttLayout(project, {
-      zoom: viewerZoom,
+      zoom: exportZoom,
       density: viewerDensity,
       collapsedGroupIds,
       filters,
@@ -171,7 +180,7 @@ export function ExportModal({
     });
   }, [
     project,
-    viewerZoom,
+    exportZoom,
     viewerDensity,
     collapsedGroupIds,
     filters,
@@ -330,7 +339,7 @@ export function ExportModal({
           <div>
             <h2 className="text-base font-semibold">Export Gantt Chart</h2>
             <p className={`text-xs ${mutedText}`}>
-              {project.project.title} · {viewerZoom.toUpperCase()} scale
+              {project.project.title} · {exportZoom.toUpperCase()} scale
             </p>
           </div>
           <button
@@ -393,6 +402,32 @@ export function ExportModal({
 
           {format !== "json" && format !== "print" && (
             <>
+              {/* Timeline Scale (Day / Week / Month / Quarter) */}
+              <div className={`rounded-xl border p-3.5 ${cardBg}`}>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold">Timeline Scale</span>
+                  <span className={`text-[11px] ${mutedText}`}>
+                    Controls bar spacing &amp; calendar columns
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {ZOOM_SCALE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setExportZoom(opt.value)}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                        exportZoom === opt.value
+                          ? "border-indigo-500 bg-indigo-600 text-white"
+                          : inputCls
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Theme & Date Range */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className={`rounded-xl border p-3.5 ${cardBg}`}>
