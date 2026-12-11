@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icon.svg" alt="TopGantt Logo" width="88" height="88" />
+  <img src="public/icon-192.png" alt="TopGantt Logo" width="96" height="96" />
 </p>
 
 # TopGantt
