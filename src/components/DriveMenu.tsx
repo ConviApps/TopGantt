@@ -94,6 +94,7 @@ export function DriveMenu({
     : "border-slate-200 bg-slate-50";
 
   const privacyUrl = `${import.meta.env.BASE_URL}privacy.html`;
+  const termsUrl = `${import.meta.env.BASE_URL}terms.html`;
 
   const dotColor = authExpired
     ? "bg-amber-500"
@@ -297,6 +298,15 @@ export function DriveMenu({
               className="text-indigo-500 underline"
             >
               Privacy Policy
+            </a>{" "}
+            ·{" "}
+            <a
+              href={termsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-indigo-500 underline"
+            >
+              Terms of Service
             </a>
           </div>
         </div>

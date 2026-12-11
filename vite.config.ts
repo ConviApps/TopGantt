@@ -21,6 +21,7 @@ function offlineServiceWorkerPlugin(basePath: string): Plugin {
         `${normalizedBase}icon-192.png`,
         `${normalizedBase}icon-512.png`,
         `${normalizedBase}privacy.html`,
+        `${normalizedBase}terms.html`,
       ];
       const bundleFiles = Object.keys(bundle)
         .filter((file) => !file.endsWith('.map'))

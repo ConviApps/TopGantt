@@ -1500,6 +1500,12 @@ export function App() {
             Privacy Policy
           </a>
           <a
+            href={`${import.meta.env.BASE_URL}terms.html`}
+            className="hover:underline text-indigo-500"
+          >
+            Terms of Service
+          </a>
+          <a
             href="https://github.com/ConviApps/TopGantt"
             target="_blank"
             rel="noreferrer"
