@@ -38,6 +38,7 @@ import {
   saveUiPrefs,
   type StoredProjectRecord,
 } from "./services/localDb.ts";
+import { decodeProjectFromUrlHash } from "./services/shareUrl.ts";
 
 function getInitialToggles(project: TopGanttProject): GanttToggles {
   return {
@@ -76,6 +77,10 @@ export function App() {
   const [isPrivateFallback, setIsPrivateFallback] = useState(false);
   const [privateBannerDismissed, setPrivateBannerDismissed] = useState(false);
   const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
+  const [urlImportBanner, setUrlImportBanner] = useState<{
+    kind: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const [projects, setProjects] = useState<StoredProjectRecord[]>([]);
   const [activeProject, setActiveProject] = useState<TopGanttProject | null>(
@@ -253,6 +258,44 @@ export function App() {
         return;
       }
 
+      // Check URL #data=... / #json=... auto-import payload (for AI agents & share links)
+      const hashResult =
+        typeof window !== "undefined"
+          ? await decodeProjectFromUrlHash(window.location.hash)
+          : { found: false, valid: false, errors: [], warnings: [] };
+
+      if (cancelled) {
+        return;
+      }
+
+      if (hashResult.found) {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}`,
+        );
+        if (hashResult.valid && hashResult.project) {
+          await localDb.saveProject(hashResult.project);
+          stored = await localDb.listProjects();
+          setProjects(stored);
+          activateProjectState(hashResult.project, true);
+          setUrlImportBanner({
+            kind: "success",
+            message: `Loaded "${hashResult.project.project.title}" from URL link and saved locally.`,
+          });
+          setIsReady(true);
+          return;
+        } else {
+          const firstErr = hashResult.errors[0];
+          setUrlImportBanner({
+            kind: "error",
+            message: firstErr
+              ? `Invalid project in URL link (${firstErr.path}: ${firstErr.message})`
+              : "Invalid project payload in URL link.",
+          });
+        }
+      }
+
       setProjects(stored);
 
       const prefs = loadUiPrefs();
@@ -265,6 +308,38 @@ export function App() {
     }
 
     void boot();
+
+    const handleHashChange = () => {
+      void (async () => {
+        const res = await decodeProjectFromUrlHash(window.location.hash);
+        if (!res.found) {
+          return;
+        }
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}`,
+        );
+        if (res.valid && res.project) {
+          await localDb.saveProject(res.project);
+          setProjects(await localDb.listProjects());
+          activateProjectState(res.project, true);
+          setUrlImportBanner({
+            kind: "success",
+            message: `Loaded "${res.project.project.title}" from URL link and saved locally.`,
+          });
+        } else {
+          const firstErr = res.errors[0];
+          setUrlImportBanner({
+            kind: "error",
+            message: firstErr
+              ? `Invalid project in URL link (${firstErr.path}: ${firstErr.message})`
+              : "Invalid project payload in URL link.",
+          });
+        }
+      })();
+    };
+    window.addEventListener("hashchange", handleHashChange);
 
     const unsubscribe = localDb.subscribeToSyncEvents((event) => {
       void (async () => {
@@ -292,6 +367,7 @@ export function App() {
 
     return () => {
       cancelled = true;
+      window.removeEventListener("hashchange", handleHashChange);
       unsubscribe();
     };
   }, [activateProjectState, fallbackSample]);
@@ -750,6 +826,31 @@ export function App() {
           setCollapsedGroupIds(new Set(activeProject.groups.map((g) => g.id)))
         }
       />
+
+      {/* URL Hash Auto-Import Notification */}
+      {urlImportBanner && (
+        <div
+          role={urlImportBanner.kind === "error" ? "alert" : "status"}
+          className={`no-print flex items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
+            urlImportBanner.kind === "error"
+              ? darkMode
+                ? "border-rose-500/30 bg-rose-500/15 text-rose-200"
+                : "border-rose-200 bg-rose-50 text-rose-900"
+              : darkMode
+                ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                : "border-emerald-200 bg-emerald-50 text-emerald-900"
+          }`}
+        >
+          <span>{urlImportBanner.message}</span>
+          <button
+            type="button"
+            onClick={() => setUrlImportBanner(null)}
+            className="rounded px-1.5 py-0.5 hover:bg-black/10 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Non-Blocking Google Drive Session Expiration Prompt */}
       {driveAuthExpired && (

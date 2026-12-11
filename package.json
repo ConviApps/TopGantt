@@ -3,14 +3,20 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "bin": {
+    "topgantt": "./dist-agent/topgantt.mjs",
+    "topgantt-mcp": "./dist-agent/mcp-server.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:agent": "node scripts/build-agent.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "dexie": "^4.4.7",
     "jspdf": "^4.2.1",
     "react": "^19.0.0",

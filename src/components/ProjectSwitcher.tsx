@@ -5,6 +5,7 @@ import {
   type StoredProjectRecord,
   type SyncStatus,
 } from "../services/localDb.ts";
+import { encodeProjectShareUrl } from "../services/shareUrl.ts";
 
 interface ProjectSwitcherProps {
   projects: StoredProjectRecord[];
@@ -64,6 +65,7 @@ export function ProjectSwitcher({
   onDeleteProject,
 }: ProjectSwitcherProps) {
   const [open, setOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -157,16 +159,40 @@ export function ProjectSwitcher({
             <span className={`text-[11px] font-semibold uppercase tracking-wider ${mutedText}`}>
               Saved Projects ({projects.length})
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                downloadProjectJson(activeProject);
-                setOpen(false);
-              }}
-              className="text-[11px] font-medium text-indigo-500 hover:underline cursor-pointer"
-            >
-              Download JSON
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const baseUrl =
+                      typeof window !== "undefined"
+                        ? `${window.location.origin}${window.location.pathname}`
+                        : undefined;
+                    const res = await encodeProjectShareUrl(activeProject, {
+                      baseUrl,
+                      stripAvatars: true,
+                    });
+                    await navigator.clipboard?.writeText(res.url);
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 1800);
+                  })();
+                }}
+                className="text-[11px] font-medium text-indigo-500 hover:underline cursor-pointer"
+                title="Copy compact #data= share URL for this project"
+              >
+                {copiedLink ? "Copied!" : "Copy Link"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadProjectJson(activeProject);
+                  setOpen(false);
+                }}
+                className="text-[11px] font-medium text-indigo-500 hover:underline cursor-pointer"
+              >
+                Download JSON
+              </button>
+            </div>
           </div>
 
           <div className="max-h-64 overflow-y-auto space-y-1">

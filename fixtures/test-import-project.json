@@ -1,0 +1,243 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "id": "proj_apex_mobile_v2_2026",
+    "title": "Apex Mobile v2.0 — iOS & Android Release",
+    "subtitle": "Q3–Q4 Product, Engineering & App Store Launch",
+    "logo": null,
+    "defaultZoom": "week"
+  },
+  "settings": {
+    "workdays": [1, 2, 3, 4, 5],
+    "showWeekends": true,
+    "showTodayLine": true,
+    "todayDate": "2026-08-12",
+    "showProgress": true,
+    "showAvatars": true,
+    "showDependencies": true,
+    "showGroupRollups": true
+  },
+  "members": [
+    {
+      "id": "m_lina",
+      "name": "Lina Tan",
+      "role": "Product Lead",
+      "avatar": "lina.jpg",
+      "color": "#6366F1"
+    },
+    {
+      "id": "m_omar",
+      "name": "Omar Farooq",
+      "role": "Mobile Architect",
+      "avatar": "omar.png",
+      "color": "#0284C7"
+    },
+    {
+      "id": "m_kevin",
+      "name": "Kevin Park",
+      "role": "iOS / Android Engineer",
+      "avatar": null,
+      "color": "#059669"
+    },
+    {
+      "id": "m_maya",
+      "name": "Maya Patel",
+      "role": "QA & Release Manager",
+      "avatar": null,
+      "color": "#D97706"
+    }
+  ],
+  "groups": [
+    {
+      "id": "g_architecture",
+      "name": "1. Architecture & API Contract",
+      "color": "#6366F1",
+      "collapsed": false
+    },
+    {
+      "id": "g_mobile_build",
+      "name": "2. Cross-Platform Build",
+      "color": "#0284C7",
+      "collapsed": false
+    },
+    {
+      "id": "g_release",
+      "name": "3. Beta & Store Release",
+      "color": "#059669",
+      "collapsed": false
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t_api_spec",
+      "groupId": "g_architecture",
+      "parentId": null,
+      "name": "Offline Sync & GraphQL Spec",
+      "type": "task",
+      "startDate": "2026-07-20",
+      "endDate": "2026-07-24",
+      "progress": 100,
+      "assigneeIds": ["m_omar", "m_lina"],
+      "dependencies": [],
+      "tags": ["architecture", "api"],
+      "notes": "Finalize delta-sync endpoints and conflict resolution payloads."
+    },
+    {
+      "id": "t_security_review",
+      "groupId": "g_architecture",
+      "parentId": null,
+      "name": "OAuth & Biometric Threat Model",
+      "type": "task",
+      "startDate": "2026-07-23",
+      "endDate": "2026-07-29",
+      "progress": 100,
+      "assigneeIds": ["m_omar"],
+      "dependencies": [
+        { "targetId": "t_api_spec", "type": "SS" }
+      ],
+      "tags": ["security"],
+      "notes": "Verify Keychain/Keystore token storage and PKCE flow."
+    },
+    {
+      "id": "t_arch_freeze",
+      "groupId": "g_architecture",
+      "parentId": null,
+      "name": "Architecture Freeze",
+      "type": "milestone",
+      "startDate": "2026-07-30",
+      "assigneeIds": ["m_lina", "m_omar"],
+      "dependencies": [
+        { "targetId": "t_security_review", "type": "FS" }
+      ],
+      "tags": ["milestone"],
+      "notes": "Sign-off before sprint implementation."
+    },
+    {
+      "id": "t_core_app",
+      "groupId": "g_mobile_build",
+      "parentId": null,
+      "name": "Core Offline Engine & Navigation",
+      "type": "task",
+      "startDate": "2026-07-31",
+      "endDate": "2026-08-14",
+      "progress": 75,
+      "assigneeIds": ["m_omar", "m_kevin"],
+      "dependencies": [
+        { "targetId": "t_arch_freeze", "type": "FS" }
+      ],
+      "tags": ["mobile", "core"],
+      "notes": "Shared SQLite cache, background sync queue, and deep linking."
+    },
+    {
+      "id": "t_ios_widgets",
+      "groupId": "g_mobile_build",
+      "parentId": "t_core_app",
+      "name": "iOS Home Screen Widgets",
+      "type": "task",
+      "startDate": "2026-08-03",
+      "endDate": "2026-08-10",
+      "progress": 100,
+      "assigneeIds": ["m_kevin"],
+      "dependencies": [],
+      "tags": ["ios"],
+      "notes": "WidgetKit timeline provider with dark mode support."
+    },
+    {
+      "id": "t_android_sync",
+      "groupId": "g_mobile_build",
+      "parentId": "t_core_app",
+      "name": "Android WorkManager Background Sync",
+      "type": "task",
+      "startDate": "2026-08-06",
+      "endDate": "2026-08-14",
+      "progress": 60,
+      "assigneeIds": ["m_omar", "m_kevin"],
+      "dependencies": [
+        { "targetId": "t_ios_widgets", "type": "SS" }
+      ],
+      "tags": ["android"],
+      "notes": "Battery-aware periodic sync with exponential backoff."
+    },
+    {
+      "id": "t_push_notifications",
+      "groupId": "g_mobile_build",
+      "parentId": null,
+      "name": "Push Notifications & Deep Links",
+      "type": "task",
+      "startDate": "2026-08-11",
+      "endDate": "2026-08-18",
+      "progress": 35,
+      "color": "#0EA5E9",
+      "assigneeIds": ["m_kevin"],
+      "dependencies": [
+        { "targetId": "t_core_app", "type": "FF" }
+      ],
+      "tags": ["mobile"],
+      "notes": "APNs + FCM routing directly into task detail views."
+    },
+    {
+      "id": "t_beta_qa",
+      "groupId": "g_release",
+      "parentId": null,
+      "name": "TestFlight & Internal Track QA",
+      "type": "task",
+      "startDate": "2026-08-19",
+      "endDate": "2026-08-26",
+      "progress": 0,
+      "assigneeIds": ["m_maya", "m_kevin"],
+      "dependencies": [
+        { "targetId": "t_push_notifications", "type": "FS" }
+      ],
+      "tags": ["qa"],
+      "notes": "Device matrix verification across iOS 18/19 and Android 14–16."
+    },
+    {
+      "id": "t_store_assets",
+      "groupId": "g_release",
+      "parentId": null,
+      "name": "App Store Screenshots & Release Notes",
+      "type": "task",
+      "startDate": "2026-08-20",
+      "endDate": "2026-08-26",
+      "progress": 20,
+      "assigneeIds": ["m_lina", "m_maya"],
+      "dependencies": [
+        { "targetId": "t_beta_qa", "type": "FF" }
+      ],
+      "tags": ["marketing"],
+      "notes": "Prepare localized store listings and privacy nutrition labels."
+    },
+    {
+      "id": "t_store_submit",
+      "groupId": "g_release",
+      "parentId": null,
+      "name": "Production Store Submission",
+      "type": "task",
+      "startDate": "2026-08-27",
+      "endDate": "2026-08-27",
+      "progress": 0,
+      "color": "#D97706",
+      "assigneeIds": ["m_maya", "m_lina"],
+      "dependencies": [
+        { "targetId": "t_beta_qa", "type": "FS" },
+        { "targetId": "t_store_assets", "type": "FS" }
+      ],
+      "tags": ["release", "1-day"],
+      "notes": "1-day inclusive task for final build signing and store submission."
+    },
+    {
+      "id": "t_v2_ga",
+      "groupId": "g_release",
+      "parentId": null,
+      "name": "Apex v2.0 Public Launch",
+      "type": "milestone",
+      "startDate": "2026-09-01",
+      "assigneeIds": ["m_lina", "m_omar", "m_kevin", "m_maya"],
+      "dependencies": [
+        { "targetId": "t_store_submit", "type": "FS" }
+      ],
+      "tags": ["milestone", "launch"],
+      "notes": "100% phased rollout live on App Store and Google Play."
+    }
+  ]
+}
