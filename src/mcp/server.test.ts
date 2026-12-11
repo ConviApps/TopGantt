@@ -120,6 +120,40 @@ describe("mcp/server — TopGantt MCP tools for cross-project AI agents", () => 
       ) as { valid: boolean; url: string };
       expect(sharePayload.valid).toBe(true);
       expect(sharePayload.url).toContain("#data=v1z.");
+
+      // 5. Rejects invalid dateRangeOverride and relative output paths (M9)
+      const badRangeRes = await client.callTool({
+        name: "render_gantt_svg",
+        arguments: {
+          project: sampleProjectRaw,
+          dateRangeOverride: {
+            startDate: "2026-02-30",
+            endDate: "2026-03-01",
+          },
+        },
+      });
+      expect(badRangeRes.isError).toBe(true);
+
+      const reversedRangeRes = await client.callTool({
+        name: "render_gantt_svg",
+        arguments: {
+          project: sampleProjectRaw,
+          dateRangeOverride: {
+            startDate: "2026-05-01",
+            endDate: "2026-04-01",
+          },
+        },
+      });
+      expect(reversedRangeRes.isError).toBe(true);
+
+      const relativePathRes = await client.callTool({
+        name: "render_gantt_svg",
+        arguments: {
+          project: sampleProjectRaw,
+          outputPath: "relative/roadmap.svg",
+        },
+      });
+      expect(relativePathRes.isError).toBe(true);
     } finally {
       await client.close();
       await server.close();

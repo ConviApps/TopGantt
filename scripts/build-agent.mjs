@@ -19,7 +19,7 @@ await build({
   banner: {
     js: "#!/usr/bin/env node\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
   },
-  sourcemap: false,
+  sourcemap: true,
   minify: false,
 });
 

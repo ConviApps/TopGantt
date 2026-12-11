@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GanttLayoutModel, LayoutBar } from "../engine/layout.ts";
 import type { Member, TopGanttProject } from "../engine/types.ts";
-import { TaskTooltip, type HoveredBarInfo } from "./TaskTooltip.tsx";
+import { normalizeHexColor } from "../engine/validator.ts";
+import { TaskTooltip, type TaskTooltipHandle } from "./TaskTooltip.tsx";
+
+export function computeHorizontalScrollbarHeight(
+  offsetHeight: number,
+  clientHeight: number,
+): number {
+  return Math.max(0, Math.round(offsetHeight - clientHeight));
+}
+
+function withHexAlpha(color: string, alphaHex: string): string {
+  return `${normalizeHexColor(color)}${alphaHex}`;
+}
 
 interface GanttViewerProps {
   project: TopGanttProject;
@@ -32,8 +44,9 @@ export function GanttViewer({
   const rightBodyRef = useRef<HTMLDivElement>(null);
   const scrollSyncLock = useRef<"left" | "right" | null>(null);
 
-  const [hovered, setHovered] = useState<HoveredBarInfo | null>(null);
+  const tooltipRef = useRef<TaskTooltipHandle>(null);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+  const [rightScrollbarHeight, setRightScrollbarHeight] = useState(0);
 
   const memberMap = useMemo(
     () => new Map<string, Member>((project.members ?? []).map((m) => [m.id, m])),
@@ -44,29 +57,36 @@ export function GanttViewer({
     [project.groups],
   );
 
-  // Measure available right-pane viewport width for Fit-to-Screen scaling
+  // Measure available right-pane viewport width & horizontal scrollbar height
   useEffect(() => {
     const el = rightBodyRef.current;
     if (!el) {
       return;
     }
 
-    const reportWidth = () => {
+    const reportMetrics = () => {
       onTimelineViewportWidthChange(el.clientWidth);
+      setRightScrollbarHeight(
+        computeHorizontalScrollbarHeight(el.offsetHeight, el.clientHeight),
+      );
     };
-    reportWidth();
+    reportMetrics();
 
     if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", reportWidth);
-      return () => window.removeEventListener("resize", reportWidth);
+      window.addEventListener("resize", reportMetrics);
+      return () => window.removeEventListener("resize", reportMetrics);
     }
 
     const observer = new ResizeObserver(() => {
-      reportWidth();
+      reportMetrics();
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [onTimelineViewportWidthChange]);
+  }, [
+    onTimelineViewportWidthChange,
+    layout.totalTimelineWidth,
+    layout.totalBodyHeight,
+  ]);
 
   // Synchronized vertical scroll between left task tree and right timeline
   const handleLeftScroll = useCallback(() => {
@@ -143,7 +163,7 @@ export function GanttViewer({
         .map((id) => memberMap.get(id))
         .filter((m): m is Member => m !== undefined);
 
-      setHovered({
+      tooltipRef.current?.show({
         bar,
         groupName,
         members,
@@ -153,6 +173,14 @@ export function GanttViewer({
     },
     [groupNameMap, memberMap],
   );
+
+  const moveBarTooltip = useCallback((clientX: number, clientY: number) => {
+    tooltipRef.current?.move(clientX, clientY);
+  }, []);
+
+  const closeBarTooltip = useCallback(() => {
+    tooltipRef.current?.hide();
+  }, []);
 
   const borderColor = darkMode ? "border-slate-800" : "border-slate-200";
   const headerBg = darkMode ? "bg-slate-900" : "bg-slate-50";
@@ -334,6 +362,13 @@ export function GanttViewer({
                 );
               })}
             </div>
+          )}
+          {rightScrollbarHeight > 0 && (
+            <div
+              aria-hidden="true"
+              style={{ height: rightScrollbarHeight }}
+              className="shrink-0"
+            />
           )}
         </div>
       </div>
@@ -563,17 +598,17 @@ export function GanttViewer({
                         openBarTooltip(bar, e.clientX, e.clientY)
                       }
                       onMouseMove={(e) =>
-                        openBarTooltip(bar, e.clientX, e.clientY)
+                        moveBarTooltip(e.clientX, e.clientY)
                       }
-                      onMouseLeave={() => setHovered(null)}
+                      onMouseLeave={closeBarTooltip}
                       className="absolute z-20 cursor-pointer group"
                     >
                       {/* Rollup Track */}
                       <div
                         className="h-full w-full rounded-full overflow-hidden relative"
                         style={{
-                          backgroundColor: `${bar.fillColor}33`,
-                          border: `1px solid ${bar.fillColor}66`,
+                          backgroundColor: withHexAlpha(bar.fillColor, "33"),
+                          border: `1px solid ${withHexAlpha(bar.fillColor, "66")}`,
                         }}
                       >
                         {showProgress && (
@@ -630,9 +665,9 @@ export function GanttViewer({
                         openBarTooltip(bar, e.clientX, e.clientY)
                       }
                       onMouseMove={(e) =>
-                        openBarTooltip(bar, e.clientX, e.clientY)
+                        moveBarTooltip(e.clientX, e.clientY)
                       }
-                      onMouseLeave={() => setHovered(null)}
+                      onMouseLeave={closeBarTooltip}
                       className={`absolute z-20 cursor-pointer rotate-45 rounded-[3px] shadow-sm transition-transform hover:scale-110 ring-2 ${
                         darkMode ? "ring-slate-950" : "ring-white"
                       }`}
@@ -645,16 +680,16 @@ export function GanttViewer({
                         width: bar.width,
                         height: bar.height,
                         backgroundColor: showProgress
-                          ? `${bar.fillColor}CC`
-                          : bar.fillColor,
+                          ? withHexAlpha(bar.fillColor, "CC")
+                          : normalizeHexColor(bar.fillColor),
                       }}
                       onMouseEnter={(e) =>
                         openBarTooltip(bar, e.clientX, e.clientY)
                       }
                       onMouseMove={(e) =>
-                        openBarTooltip(bar, e.clientX, e.clientY)
+                        moveBarTooltip(e.clientX, e.clientY)
                       }
-                      onMouseLeave={() => setHovered(null)}
+                      onMouseLeave={closeBarTooltip}
                       className="absolute z-20 cursor-pointer overflow-hidden rounded-[6px] shadow-sm transition-shadow hover:ring-2 hover:ring-indigo-400/80"
                     >
                       {showProgress && bar.progressWidth > 0 && (
@@ -747,8 +782,8 @@ export function GanttViewer({
         </div>
       </div>
 
-      {/* Hover Tooltip Popover */}
-      <TaskTooltip hovered={hovered} darkMode={darkMode} />
+      {/* Hover Tooltip Popover (imperatively positioned — zero chart re-renders on hover/move) */}
+      <TaskTooltip ref={tooltipRef} darkMode={darkMode} />
     </div>
   );
 }

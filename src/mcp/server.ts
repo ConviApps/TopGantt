@@ -4,7 +4,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import sampleTemplateRaw from "../../fixtures/sample-project-template.json";
-import { dateToDayIndex, inclusiveDurationDays } from "../engine/dateMath.ts";
+import {
+  dateToDayIndex,
+  inclusiveDurationDays,
+  isValidCalendarDate,
+} from "../engine/dateMath.ts";
 import { calculateGanttLayout } from "../engine/layout.ts";
 import type { TopGanttProject } from "../engine/types.ts";
 import {
@@ -69,7 +73,7 @@ function summarizeProject(project: TopGanttProject) {
 export function createTopGanttMcpServer(): McpServer {
   const server = new McpServer({
     name: "topgantt",
-    version: "0.1.0",
+    version: "0.2.0",
   });
 
   server.registerTool(
@@ -198,9 +202,24 @@ export function createTopGanttMcpServer(): McpServer {
         showTodayLine: z.boolean().optional(),
         dateRangeOverride: z
           .object({
-            startDate: z.string(),
-            endDate: z.string(),
+            startDate: z
+              .string()
+              .refine(isValidCalendarDate, {
+                message: "startDate must be a valid YYYY-MM-DD calendar date.",
+              }),
+            endDate: z
+              .string()
+              .refine(isValidCalendarDate, {
+                message: "endDate must be a valid YYYY-MM-DD calendar date.",
+              }),
           })
+          .refine(
+            (range) =>
+              dateToDayIndex(range.endDate) >= dateToDayIndex(range.startDate),
+            {
+              message: "dateRangeOverride.endDate cannot be earlier than startDate.",
+            },
+          )
           .optional()
           .describe("Optional YYYY-MM-DD crop window."),
       },
@@ -217,6 +236,48 @@ export function createTopGanttMcpServer(): McpServer {
                 {
                   valid: false,
                   errors: validation.errors.map(formatValidationIssue),
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      }
+
+      if (args.outputPath && !path.isAbsolute(args.outputPath)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  valid: false,
+                  errors: [
+                    `outputPath must be an absolute file path (received "${args.outputPath}").`,
+                  ],
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      }
+
+      if (args.jsonOutputPath && !path.isAbsolute(args.jsonOutputPath)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  valid: false,
+                  errors: [
+                    `jsonOutputPath must be an absolute file path (received "${args.jsonOutputPath}").`,
+                  ],
                 },
                 null,
                 2,

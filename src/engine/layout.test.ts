@@ -47,19 +47,18 @@ describe("layout — calculateGanttLayout", () => {
     expect(discoveryRow?.rollup).toBeDefined();
     expect(discoveryRow!.rollup!.startDate).toBe("2026-03-16");
     expect(discoveryRow!.rollup!.endDate).toBe("2026-03-30");
-    // t_kickoff: 3d@100%, t_user_research: 9d@100%, t_spec_signoff (milestone): 1d@0%
-    // weighted = Math.round((3*100 + 9*100 + 1*0) / 13) = Math.round(1200/13) = 92
-    expect(discoveryRow!.rollup!.progress).toBe(92);
+    // t_kickoff: 3d@100%, t_user_research: 9d@100%, t_spec_signoff (milestone): excluded from progress weighting
+    expect(discoveryRow!.rollup!.progress).toBe(100);
 
     const designRow = expanded.rows.find(
       (r) => r.kind === "group" && r.id === "g_design",
     );
     expect(designRow?.rollup?.startDate).toBe("2026-03-31");
     expect(designRow?.rollup?.endDate).toBe("2026-04-20");
-    // t_wireframes: 8d@100%, t_design_system: 12d@85%, t_design_tokens: 5d@100%,
-    // t_design_prototypes: 7d@70%, t_design_handoff: 1d@0%
-    // sum = 800 + 1020 + 500 + 490 + 0 = 2810 / 33 = 85.15 -> 85
-    expect(designRow?.rollup?.progress).toBe(85);
+    // Leaf non-milestone tasks: t_wireframes (8d@100%), t_design_tokens (5d@100%),
+    // t_design_prototypes (7d@70%); t_design_system (parent) and t_design_handoff (milestone) excluded
+    // sum = (800 + 500 + 490) / 20 = 1790 / 20 = 89.5 -> 90
+    expect(designRow?.rollup?.progress).toBe(90);
 
     // Collapsing g_discovery must preserve its exact rollup calculation
     const collapsed = calculateGanttLayout(
@@ -231,5 +230,77 @@ describe("layout — calculateGanttLayout", () => {
     const childRow = weekLayout.rows.find((r) => r.id === "t_design_tokens");
     expect(parentRow?.depth).toBe(1);
     expect(childRow?.depth).toBe(2);
+  });
+
+  it("expands 3-digit #RGB colors to 6-digit #RRGGBB on bars, rollups, and avatars (H1)", () => {
+    const shortHexProject: TopGanttProject = JSON.parse(
+      JSON.stringify(sampleProject),
+    ) as TopGanttProject;
+    shortHexProject.groups[0].color = "#F00";
+    shortHexProject.tasks[0].color = "#0aF";
+    shortHexProject.members![0].color = "#3c9";
+
+    const layout = calculateGanttLayout(shortHexProject, createBaseViewState());
+    const rollupBar = layout.bars.find(
+      (b) => b.kind === "rollup" && b.groupId === shortHexProject.groups[0].id,
+    );
+    const taskBar = layout.barByTaskId.get(shortHexProject.tasks[0].id);
+
+    expect(rollupBar?.fillColor).toBe("#FF0000");
+    expect(taskBar?.fillColor).toBe("#00aaFF");
+    expect(taskBar?.avatars[0]?.bgColor).toBe("#33cc99");
+  });
+
+  it("excludes parent summary tasks and milestones from group rollup progress weighting so subtasks are not double-counted (M7)", () => {
+    const rollupProject: TopGanttProject = {
+      schemaVersion: "1.0",
+      project: { id: "p_rollup", title: "Rollup Check" },
+      groups: [{ id: "g1", name: "Phase 1" }],
+      tasks: [
+        {
+          id: "parent",
+          groupId: "g1",
+          name: "Parent Summary",
+          type: "task",
+          startDate: "2026-05-01",
+          endDate: "2026-05-10",
+          progress: 0,
+        },
+        {
+          id: "child_1",
+          groupId: "g1",
+          parentId: "parent",
+          name: "Leaf 1",
+          type: "task",
+          startDate: "2026-05-01",
+          endDate: "2026-05-05",
+          progress: 100,
+        },
+        {
+          id: "child_2",
+          groupId: "g1",
+          parentId: "parent",
+          name: "Leaf 2",
+          type: "task",
+          startDate: "2026-05-06",
+          endDate: "2026-05-10",
+          progress: 100,
+        },
+        {
+          id: "ms",
+          groupId: "g1",
+          name: "Milestone",
+          type: "milestone",
+          startDate: "2026-05-11",
+          progress: 0,
+        },
+      ],
+    };
+
+    const layout = calculateGanttLayout(rollupProject, createBaseViewState());
+    const groupRow = layout.rows.find((r) => r.kind === "group");
+    expect(groupRow?.rollup?.startDate).toBe("2026-05-01");
+    expect(groupRow?.rollup?.endDate).toBe("2026-05-11");
+    expect(groupRow?.rollup?.progress).toBe(100);
   });
 });

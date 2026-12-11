@@ -8,6 +8,7 @@ import {
   loadUiPrefs,
   saveUiPrefs,
   slugifyProjectTitle,
+  type StoredProjectRecord,
 } from "./localDb.ts";
 
 export const GOOGLE_DRIVE_SCOPE =
@@ -41,6 +42,34 @@ export interface ExpectedSyncMetadata {
 export type UpdateDriveProjectResult =
   | { status: "updated"; file: DriveFileMetadata }
   | { status: "conflict"; remoteFile: DriveFileMetadata };
+
+export type DriveLoadAction = "save" | "conflict" | "id_collision";
+
+/**
+ * Determines how loading a Drive project should interact with an existing local record
+ * that shares the same `project.id`:
+ * - `"save"`: No local record, or local record is already cleanly synced to this exact Drive file.
+ * - `"conflict"`: Local record is linked to this Drive file and has unsynced (`pending` / `conflict`) changes.
+ * - `"id_collision"`: Local record has the same `project.id` but belongs to a different (or unlinked) project.
+ */
+export function evaluateDriveLoadAction(
+  existingRecord: StoredProjectRecord | undefined,
+  remoteFile: Pick<DriveFileMetadata, "id">,
+): DriveLoadAction {
+  if (!existingRecord) {
+    return "save";
+  }
+  if (existingRecord.driveFileId === remoteFile.id) {
+    if (
+      existingRecord.syncStatus === "pending" ||
+      existingRecord.syncStatus === "conflict"
+    ) {
+      return "conflict";
+    }
+    return "save";
+  }
+  return "id_collision";
+}
 
 export class DriveAuthExpiredError extends Error {
   constructor(

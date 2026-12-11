@@ -1,3 +1,4 @@
+import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import type { LayoutBar } from "../engine/layout.ts";
 import type { Member } from "../engine/types.ts";
 import { getDeterministicMemberColor, getMemberInitials } from "../engine/layout.ts";
@@ -10,9 +11,34 @@ export interface HoveredBarInfo {
   clientY: number;
 }
 
+export interface TaskTooltipHandle {
+  show: (info: HoveredBarInfo) => void;
+  move: (clientX: number, clientY: number) => void;
+  hide: () => void;
+}
+
 interface TaskTooltipProps {
-  hovered: HoveredBarInfo | null;
+  hovered?: HoveredBarInfo | null;
   darkMode: boolean;
+}
+
+export function computeTooltipPosition(
+  clientX: number,
+  clientY: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  tooltipWidth = 320,
+  estimatedHeight = 250,
+): { left: number; top: number } {
+  const left = Math.min(
+    Math.max(12, clientX + 14),
+    Math.max(12, viewportWidth - tooltipWidth - 12),
+  );
+  const top =
+    clientY + estimatedHeight + 18 > viewportHeight
+      ? Math.max(12, clientY - estimatedHeight - 10)
+      : clientY + 14;
+  return { left, top };
 }
 
 const SHORT_MONTHS = [
@@ -72,46 +98,101 @@ function getStatusBadge(
   };
 }
 
-export function TaskTooltip({ hovered, darkMode }: TaskTooltipProps) {
-  if (!hovered) {
-    return null;
-  }
+export const TaskTooltip = forwardRef<TaskTooltipHandle, TaskTooltipProps>(
+  function TaskTooltip({ hovered: controlledHovered, darkMode }, ref) {
+    const [internalHovered, setInternalHovered] =
+      useState<HoveredBarInfo | null>(null);
+    const elRef = useRef<HTMLDivElement>(null);
 
-  const { bar, groupName, members, clientX, clientY } = hovered;
-  const isRollup = bar.kind === "rollup";
-  const isMilestone = bar.kind === "milestone";
-  const title = isRollup ? groupName : (bar.task?.name ?? groupName);
-  const status = getStatusBadge(bar.progress, isMilestone, darkMode);
+    const hovered =
+      controlledHovered !== undefined ? controlledHovered : internalHovered;
 
-  const tooltipWidth = 320;
-  const estimatedHeight = 250;
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    useImperativeHandle(
+      ref,
+      () => ({
+        show: (info: HoveredBarInfo) => {
+          setInternalHovered((prev) =>
+            prev?.bar.rowId === info.bar.rowId && prev.bar === info.bar
+              ? prev
+              : info,
+          );
+          const el = elRef.current;
+          if (el && typeof window !== "undefined") {
+            const pos = computeTooltipPosition(
+              info.clientX,
+              info.clientY,
+              window.innerWidth,
+              window.innerHeight,
+              320,
+              el.offsetHeight || 250,
+            );
+            el.style.left = `${pos.left}px`;
+            el.style.top = `${pos.top}px`;
+          }
+        },
+        move: (clientX: number, clientY: number) => {
+          const el = elRef.current;
+          if (!el || typeof window === "undefined") {
+            return;
+          }
+          const pos = computeTooltipPosition(
+            clientX,
+            clientY,
+            window.innerWidth,
+            window.innerHeight,
+            320,
+            el.offsetHeight || 250,
+          );
+          el.style.left = `${pos.left}px`;
+          el.style.top = `${pos.top}px`;
+        },
+        hide: () => {
+          setInternalHovered(null);
+        },
+      }),
+      [],
+    );
 
-  const left = Math.min(Math.max(12, clientX + 14), vw - tooltipWidth - 12);
-  const top =
-    clientY + estimatedHeight + 18 > vh
-      ? Math.max(12, clientY - estimatedHeight - 10)
-      : clientY + 14;
+    if (!hovered) {
+      return null;
+    }
 
-  const dateLabel =
-    bar.startDate === bar.endDate
-      ? formatPrettyDate(bar.startDate)
-      : `${formatPrettyDate(bar.startDate)} – ${formatPrettyDate(bar.endDate)}`;
+    const { bar, groupName, members, clientX, clientY } = hovered;
+    const isRollup = bar.kind === "rollup";
+    const isMilestone = bar.kind === "milestone";
+    const title = isRollup ? groupName : (bar.task?.name ?? groupName);
+    const status = getStatusBadge(bar.progress, isMilestone, darkMode);
 
-  const dayWord = bar.durationDays === 1 ? "calendar day" : "calendar days";
-  const workdayWord = bar.workdayCount === 1 ? "workday" : "workdays";
+    const tooltipWidth = 320;
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    const { left, top } = computeTooltipPosition(
+      clientX,
+      clientY,
+      vw,
+      vh,
+      tooltipWidth,
+    );
 
-  return (
-    <div
-      role="tooltip"
-      style={{ left, top, width: tooltipWidth }}
-      className={`fixed z-50 pointer-events-none rounded-xl border p-3.5 shadow-xl transition-opacity duration-75 ${
-        darkMode
-          ? "bg-slate-900/95 border-slate-700 text-slate-100 shadow-black/50"
-          : "bg-white/95 border-slate-200 text-slate-900 shadow-slate-900/10"
-      } backdrop-blur-sm`}
-    >
+    const dateLabel =
+      bar.startDate === bar.endDate
+        ? formatPrettyDate(bar.startDate)
+        : `${formatPrettyDate(bar.startDate)} – ${formatPrettyDate(bar.endDate)}`;
+
+    const dayWord = bar.durationDays === 1 ? "calendar day" : "calendar days";
+    const workdayWord = bar.workdayCount === 1 ? "workday" : "workdays";
+
+    return (
+      <div
+        ref={elRef}
+        role="tooltip"
+        style={{ left, top, width: tooltipWidth }}
+        className={`fixed z-50 pointer-events-none rounded-xl border p-3.5 shadow-xl transition-opacity duration-75 ${
+          darkMode
+            ? "bg-slate-900/95 border-slate-700 text-slate-100 shadow-black/50"
+            : "bg-white/95 border-slate-200 text-slate-900 shadow-slate-900/10"
+        } backdrop-blur-sm`}
+      >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
@@ -257,4 +338,4 @@ export function TaskTooltip({ hovered, darkMode }: TaskTooltipProps) {
       )}
     </div>
   );
-}
+});

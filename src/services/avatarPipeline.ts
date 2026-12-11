@@ -15,6 +15,7 @@ export interface AvatarBatchMatchReport {
   matchedMemberIds: string[];
   unmatchedMemberIds: string[];
   logoMatched: boolean;
+  failedFiles: Array<{ filename: string; reason: string }>;
 }
 
 /**
@@ -259,6 +260,20 @@ export async function applyBatchAvatarFiles(
 
   const matchedMemberIds: string[] = [];
   const unmatchedMemberIds: string[] = [];
+  const failedFiles: Array<{ filename: string; reason: string }> = [];
+  const recordedFailedFiles = new Set<string>();
+
+  const recordFailure = (filename: string, err: unknown) => {
+    if (recordedFailedFiles.has(filename)) {
+      return;
+    }
+    recordedFailedFiles.add(filename);
+    failedFiles.push({
+      filename,
+      reason:
+        err instanceof Error ? err.message : "Failed to decode image file.",
+    });
+  };
 
   const updatedMembers = await Promise.all(
     (project.members ?? []).map(async (member) => {
@@ -273,12 +288,18 @@ export async function applyBatchAvatarFiles(
         return member;
       }
 
-      const dataUrl = await getRasterized(match.file);
-      matchedMemberIds.push(member.id);
-      return {
-        ...member,
-        avatar: dataUrl,
-      };
+      try {
+        const dataUrl = await getRasterized(match.file);
+        matchedMemberIds.push(member.id);
+        return {
+          ...member,
+          avatar: dataUrl,
+        };
+      } catch (err) {
+        recordFailure(match.file.name, err);
+        unmatchedMemberIds.push(member.id);
+        return member;
+      }
     }),
   );
 
@@ -287,8 +308,12 @@ export async function applyBatchAvatarFiles(
   if (!logoMatched && updatedLogo) {
     const logoFile = matchImageFileForLogo(updatedLogo, entries);
     if (logoFile?.file) {
-      updatedLogo = await getRasterized(logoFile.file);
-      logoMatched = true;
+      try {
+        updatedLogo = await getRasterized(logoFile.file);
+        logoMatched = true;
+      } catch (err) {
+        recordFailure(logoFile.file.name, err);
+      }
     }
   }
 
@@ -304,6 +329,7 @@ export async function applyBatchAvatarFiles(
     matchedMemberIds,
     unmatchedMemberIds,
     logoMatched,
+    failedFiles,
   };
 }
 

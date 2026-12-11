@@ -3,6 +3,7 @@ import sampleProjectRaw from "../fixtures/sample-project.json";
 import { ConflictModal } from "./components/ConflictModal.tsx";
 import { ExportModal } from "./components/ExportModal.tsx";
 import { GanttViewer } from "./components/GanttViewer.tsx";
+import { ImportCollisionModal } from "./components/ImportCollisionModal.tsx";
 import { ImportDrawer } from "./components/ImportDrawer.tsx";
 import { TeamRosterDrawer } from "./components/TeamRosterDrawer.tsx";
 import { Toolbar } from "./components/Toolbar.tsx";
@@ -20,6 +21,7 @@ import {
   DriveNotFoundError,
   createDriveProject,
   downloadDriveProject,
+  evaluateDriveLoadAction,
   findOrCreateAppFolder,
   isDriveConfigured,
   listDriveProjects,
@@ -32,7 +34,9 @@ import {
   type DriveFolderInfo,
 } from "./services/googleDrive.ts";
 import {
+  cloneProjectWithId,
   downloadProjectJson,
+  generateUniqueProjectId,
   loadUiPrefs,
   localDb,
   saveUiPrefs,
@@ -81,6 +85,20 @@ export function App() {
     kind: "success" | "error";
     message: string;
   } | null>(null);
+  const [sharedPreviewProject, setSharedPreviewProject] =
+    useState<TopGanttProject | null>(null);
+  const [collisionState, setCollisionState] = useState<{
+    incomingProject: TopGanttProject;
+    existingRecord: StoredProjectRecord;
+    source: "import" | "share" | "drive";
+    sourceLabel: string;
+    driveFile?: DriveFileMetadata;
+  } | null>(null);
+  const [deletedUndoBanner, setDeletedUndoBanner] = useState<{
+    record: StoredProjectRecord;
+  } | null>(null);
+  const [storageErrorMsg, setStorageErrorMsg] = useState<string | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [projects, setProjects] = useState<StoredProjectRecord[]>([]);
   const [activeProject, setActiveProject] = useState<TopGanttProject | null>(
@@ -147,10 +165,18 @@ export function App() {
   );
 
   const activateProjectState = useCallback(
-    (proj: TopGanttProject, resetView: boolean) => {
+    (
+      proj: TopGanttProject,
+      resetView: boolean,
+      options?: { persistLastOpened?: boolean; recordId?: string | null },
+    ) => {
       setActiveProject(proj);
-      setActiveRecordId(proj.project.id);
-      saveUiPrefs({ lastOpenedProjectId: proj.project.id });
+      const nextRecordId =
+        options?.recordId !== undefined ? options.recordId : proj.project.id;
+      setActiveRecordId(nextRecordId);
+      if (options?.persistLastOpened !== false && nextRecordId) {
+        saveUiPrefs({ lastOpenedProjectId: nextRecordId });
+      }
 
       if (resetView) {
         setZoom(proj.project.defaultZoom ?? "week");
@@ -275,14 +301,13 @@ export function App() {
           `${window.location.pathname}${window.location.search}`,
         );
         if (hashResult.valid && hashResult.project) {
-          await localDb.saveProject(hashResult.project);
-          stored = await localDb.listProjects();
           setProjects(stored);
-          activateProjectState(hashResult.project, true);
-          setUrlImportBanner({
-            kind: "success",
-            message: `Loaded "${hashResult.project.project.title}" from URL link and saved locally.`,
+          setSharedPreviewProject(hashResult.project);
+          activateProjectState(hashResult.project, true, {
+            persistLastOpened: false,
+            recordId: null,
           });
+          setUrlImportBanner(null);
           setIsReady(true);
           return;
         } else {
@@ -321,13 +346,12 @@ export function App() {
           `${window.location.pathname}${window.location.search}`,
         );
         if (res.valid && res.project) {
-          await localDb.saveProject(res.project);
-          setProjects(await localDb.listProjects());
-          activateProjectState(res.project, true);
-          setUrlImportBanner({
-            kind: "success",
-            message: `Loaded "${res.project.project.title}" from URL link and saved locally.`,
+          setSharedPreviewProject(res.project);
+          activateProjectState(res.project, true, {
+            persistLastOpened: false,
+            recordId: null,
           });
+          setUrlImportBanner(null);
         } else {
           const firstErr = res.errors[0];
           setUrlImportBanner({
@@ -367,6 +391,9 @@ export function App() {
 
     return () => {
       cancelled = true;
+      if (undoTimerRef.current) {
+        clearTimeout(undoTimerRef.current);
+      }
       window.removeEventListener("hashchange", handleHashChange);
       unsubscribe();
     };
@@ -419,30 +446,212 @@ export function App() {
     toggles,
   ]);
 
-  const handleProjectImported = useCallback(
-    async (imported: TopGanttProject) => {
-      await localDb.saveProject(imported);
-      const updatedList = await localDb.listProjects();
-      setProjects(updatedList);
-      activateProjectState(imported, true);
+  const handleStorageError = useCallback((err: unknown) => {
+    setStorageErrorMsg(
+      err instanceof Error
+        ? err.message
+        : "Browser storage operation failed. Export JSON to back up your chart.",
+    );
+  }, []);
+
+  const requestSaveIncomingProject = useCallback(
+    async (
+      incoming: TopGanttProject,
+      source: "import" | "share" | "drive",
+      sourceLabel: string,
+      driveFile?: DriveFileMetadata,
+    ): Promise<"saved" | "collision"> => {
+      setStorageErrorMsg(null);
+      try {
+        const existing = await localDb.getProject(incoming.project.id);
+        if (existing) {
+          setCollisionState({
+            incomingProject: incoming,
+            existingRecord: existing,
+            source,
+            sourceLabel,
+            driveFile,
+          });
+          return "collision";
+        }
+
+        if (source === "drive" && driveFile) {
+          await localDb.saveProject(incoming, {
+            syncStatus: "synced",
+            driveFileId: driveFile.id,
+            driveModifiedTime: driveFile.modifiedTime,
+            driveMd5Checksum: driveFile.md5Checksum ?? null,
+          });
+        } else {
+          await localDb.saveProject(incoming, {
+            syncStatus: "local",
+            driveFileId: null,
+            driveModifiedTime: null,
+            driveMd5Checksum: null,
+          });
+        }
+
+        const updatedList = await localDb.listProjects();
+        setProjects(updatedList);
+        setSharedPreviewProject(null);
+        activateProjectState(incoming, true);
+        if (source === "share") {
+          setUrlImportBanner({
+            kind: "success",
+            message: `Saved "${incoming.project.title}" to your local projects.`,
+          });
+        }
+        return "saved";
+      } catch (err) {
+        handleStorageError(err);
+        throw err;
+      }
     },
-    [activateProjectState],
+    [activateProjectState, handleStorageError],
+  );
+
+  const handleProjectImported = useCallback(
+    async (imported: TopGanttProject): Promise<"saved" | "collision"> => {
+      return requestSaveIncomingProject(imported, "import", "Imported file");
+    },
+    [requestSaveIncomingProject],
   );
 
   const handleProjectUpdated = useCallback(
     async (updated: TopGanttProject) => {
-      await localDb.saveProject(updated);
+      if (sharedPreviewProject && activeRecordId === null) {
+        setSharedPreviewProject(updated);
+        activateProjectState(updated, false, {
+          persistLastOpened: false,
+          recordId: null,
+        });
+        return;
+      }
+      setStorageErrorMsg(null);
+      try {
+        await localDb.saveProject(updated);
+        const updatedList = await localDb.listProjects();
+        setProjects(updatedList);
+        activateProjectState(updated, false);
+      } catch (err) {
+        handleStorageError(err);
+        throw err;
+      }
+    },
+    [activateProjectState, activeRecordId, handleStorageError, sharedPreviewProject],
+  );
+
+  const handleSaveSharedPreview = useCallback(async () => {
+    if (!sharedPreviewProject) {
+      return;
+    }
+    try {
+      await requestSaveIncomingProject(
+        sharedPreviewProject,
+        "share",
+        "Shared URL link",
+      );
+    } catch {
+      // Storage error already surfaced via storageErrorMsg banner.
+    }
+  }, [requestSaveIncomingProject, sharedPreviewProject]);
+
+  const handleCloseSharedPreview = useCallback(() => {
+    setSharedPreviewProject(null);
+    const prefs = loadUiPrefs();
+    const target =
+      projects.find((r) => r.id === prefs.lastOpenedProjectId) ?? projects[0];
+    if (target) {
+      activateProjectState(target.data, true);
+    }
+  }, [activateProjectState, projects]);
+
+  const handleCollisionKeepBoth = useCallback(async () => {
+    if (!collisionState) {
+      return;
+    }
+    setStorageErrorMsg(null);
+    try {
+      const { incomingProject, source } = collisionState;
+      const latestList = await localDb.listProjects();
+      const existingIds = new Set(latestList.map((r) => r.id));
+      const uniqueId = generateUniqueProjectId(
+        incomingProject.project.id,
+        existingIds,
+      );
+      const cloned = cloneProjectWithId(incomingProject, uniqueId);
+
+      await localDb.saveProject(cloned, {
+        syncStatus: "local",
+        driveFileId: null,
+        driveModifiedTime: null,
+        driveMd5Checksum: null,
+      });
       const updatedList = await localDb.listProjects();
       setProjects(updatedList);
-      activateProjectState(updated, false);
-    },
-    [activateProjectState],
-  );
+      setCollisionState(null);
+      setSharedPreviewProject(null);
+      activateProjectState(cloned, true);
+      if (source === "share") {
+        setUrlImportBanner({
+          kind: "success",
+          message: `Saved copy of "${cloned.project.title}" under new ID "${uniqueId}".`,
+        });
+      } else if (source === "drive") {
+        setDriveStatusMsg(
+          `Saved local copy "${cloned.project.title}" under new ID "${uniqueId}".`,
+        );
+      }
+    } catch (err) {
+      handleStorageError(err);
+    }
+  }, [activateProjectState, collisionState, handleStorageError]);
+
+  const handleCollisionReplace = useCallback(async () => {
+    if (!collisionState) {
+      return;
+    }
+    setStorageErrorMsg(null);
+    try {
+      const { incomingProject, source, driveFile } = collisionState;
+      if (source === "drive" && driveFile) {
+        await localDb.saveProject(incomingProject, {
+          syncStatus: "synced",
+          driveFileId: driveFile.id,
+          driveModifiedTime: driveFile.modifiedTime,
+          driveMd5Checksum: driveFile.md5Checksum ?? null,
+        });
+      } else {
+        await localDb.saveProject(incomingProject, {
+          syncStatus: "local",
+          driveFileId: null,
+          driveModifiedTime: null,
+          driveMd5Checksum: null,
+        });
+      }
+      const updatedList = await localDb.listProjects();
+      setProjects(updatedList);
+      setCollisionState(null);
+      setSharedPreviewProject(null);
+      activateProjectState(incomingProject, true);
+      if (source === "share") {
+        setUrlImportBanner({
+          kind: "success",
+          message: `Replaced existing project with "${incomingProject.project.title}".`,
+        });
+      } else if (source === "drive" && driveFile) {
+        setDriveStatusMsg(`Loaded "${driveFile.name}" from Drive.`);
+      }
+    } catch (err) {
+      handleStorageError(err);
+    }
+  }, [activateProjectState, collisionState, handleStorageError]);
 
   const handleSelectProject = useCallback(
     (projectId: string) => {
       const target = projects.find((r) => r.id === projectId);
       if (target) {
+        setSharedPreviewProject(null);
         activateProjectState(target.data, true);
       }
     },
@@ -451,21 +660,64 @@ export function App() {
 
   const handleDeleteProject = useCallback(
     async (projectId: string) => {
-      await localDb.deleteProject(projectId);
-      let remaining = await localDb.listProjects();
-      if (remaining.length === 0 && fallbackSample) {
-        const seeded = await localDb.saveProject(fallbackSample, {
-          syncStatus: "local",
-        });
-        remaining = [seeded];
-      }
-      setProjects(remaining);
-      if (projectId === activeRecordId && remaining[0]) {
-        activateProjectState(remaining[0].data, true);
+      setStorageErrorMsg(null);
+      try {
+        const deletedRecord =
+          projects.find((r) => r.id === projectId) ??
+          (await localDb.getProject(projectId));
+
+        await localDb.deleteProject(projectId);
+        let remaining = await localDb.listProjects();
+        if (remaining.length === 0 && fallbackSample) {
+          const seeded = await localDb.saveProject(fallbackSample, {
+            syncStatus: "local",
+          });
+          remaining = [seeded];
+        }
+        setProjects(remaining);
+        if (projectId === activeRecordId && remaining[0]) {
+          setSharedPreviewProject(null);
+          activateProjectState(remaining[0].data, true);
+        }
+
+        if (deletedRecord) {
+          if (undoTimerRef.current) {
+            clearTimeout(undoTimerRef.current);
+          }
+          setDeletedUndoBanner({ record: deletedRecord });
+          undoTimerRef.current = setTimeout(() => {
+            setDeletedUndoBanner(null);
+            undoTimerRef.current = null;
+          }, 10_000);
+        }
+      } catch (err) {
+        handleStorageError(err);
       }
     },
-    [activeRecordId, activateProjectState, fallbackSample],
+    [activeRecordId, activateProjectState, fallbackSample, handleStorageError, projects],
   );
+
+  const handleUndoDelete = useCallback(async () => {
+    if (!deletedUndoBanner) {
+      return;
+    }
+    setStorageErrorMsg(null);
+    const { record } = deletedUndoBanner;
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    try {
+      await localDb.restoreProjectRecord(record);
+      setDeletedUndoBanner(null);
+      const updatedList = await localDb.listProjects();
+      setProjects(updatedList);
+      setSharedPreviewProject(null);
+      activateProjectState(record.data, true);
+    } catch (err) {
+      handleStorageError(err);
+    }
+  }, [activateProjectState, deletedUndoBanner, handleStorageError]);
 
   // Synchronous click handler for Safari/iOS popup blocker compliance
   const handleConnectDriveSync = useCallback(() => {
@@ -600,6 +852,37 @@ export function App() {
           file.id,
           token,
         );
+
+        const existingById = await localDb.getProject(downloaded.project.id);
+        const existingRecord =
+          existingById ??
+          (await localDb.listProjects()).find((r) => r.driveFileId === file.id);
+
+        const action = evaluateDriveLoadAction(existingRecord, file);
+
+        if (action === "conflict" && existingRecord) {
+          setConflictState({
+            localRecord: existingRecord,
+            remoteFile: file,
+          });
+          setDriveStatusMsg(
+            `Unsynced local edits detected for "${existingRecord.title}". Choose how to resolve.`,
+          );
+          return;
+        }
+
+        if (action === "id_collision" && existingRecord) {
+          setCollisionState({
+            incomingProject: downloaded,
+            existingRecord,
+            source: "drive",
+            sourceLabel: `Google Drive (${file.name})`,
+            driveFile: file,
+          });
+          setDriveStatusMsg(null);
+          return;
+        }
+
         await localDb.saveProject(downloaded, {
           syncStatus: "synced",
           driveFileId: file.id,
@@ -608,6 +891,7 @@ export function App() {
         });
         const updatedList = await localDb.listProjects();
         setProjects(updatedList);
+        setSharedPreviewProject(null);
         activateProjectState(downloaded, true);
         setDriveStatusMsg(`Loaded "${file.name}" from Drive.`);
       } catch (err) {
@@ -827,6 +1111,103 @@ export function App() {
         }
       />
 
+      {/* Local Storage Error Banner (M1: keep IndexedDB intact, surface errors clearly) */}
+      {storageErrorMsg && (
+        <div
+          role="alert"
+          className={`no-print flex items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
+            darkMode
+              ? "border-rose-500/30 bg-rose-500/15 text-rose-200"
+              : "border-rose-200 bg-rose-50 text-rose-900"
+          }`}
+        >
+          <span>{storageErrorMsg}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => downloadProjectJson(activeProject)}
+              className="font-semibold underline cursor-pointer"
+            >
+              Export JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => setStorageErrorMsg(null)}
+              className="rounded px-1.5 py-0.5 hover:bg-black/10 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Read-Only Shared URL Preview Banner */}
+      {sharedPreviewProject && (
+        <div
+          role="status"
+          className={`no-print flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
+            darkMode
+              ? "border-indigo-500/30 bg-indigo-500/15 text-indigo-100"
+              : "border-indigo-200 bg-indigo-50 text-indigo-950"
+          }`}
+        >
+          <span>
+            Viewing shared project{" "}
+            <strong>&ldquo;{sharedPreviewProject.project.title}&rdquo;</strong>{" "}
+            (read-only preview — not saved to your browser yet).
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleSaveSharedPreview()}
+              className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              Save to My Projects
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseSharedPreview}
+              className="rounded px-2 py-1 text-[11px] hover:bg-black/10 cursor-pointer"
+            >
+              Close Preview
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Undo Project Delete Toast Banner */}
+      {deletedUndoBanner && (
+        <div
+          role="status"
+          className={`no-print flex items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
+            darkMode
+              ? "border-slate-700 bg-slate-900 text-slate-200"
+              : "border-slate-200 bg-slate-100 text-slate-800"
+          }`}
+        >
+          <span>
+            Deleted project{" "}
+            <strong>&ldquo;{deletedUndoBanner.record.title}&rdquo;</strong>.
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleUndoDelete()}
+              className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeletedUndoBanner(null)}
+              className="rounded px-1.5 py-0.5 hover:bg-black/10 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* URL Hash Auto-Import Notification */}
       {urlImportBanner && (
         <div
@@ -984,6 +1365,7 @@ export function App() {
         activeProject={activeProject}
         onClose={() => setImportOpen(false)}
         onProjectImported={handleProjectImported}
+        onAvatarsUpdated={handleProjectUpdated}
       />
 
       <TeamRosterDrawer
@@ -1016,6 +1398,18 @@ export function App() {
         onOverwriteCloud={handleOverwriteCloud}
         onPullCloud={handlePullCloud}
         onSaveConflictCopy={handleSaveConflictCopy}
+      />
+
+      <ImportCollisionModal
+        open={collisionState !== null}
+        darkMode={darkMode}
+        sourceLabel={collisionState?.sourceLabel ?? "Import"}
+        incomingProject={collisionState?.incomingProject ?? null}
+        existingRecord={collisionState?.existingRecord ?? null}
+        isBusy={driveBusy}
+        onKeepBoth={handleCollisionKeepBoth}
+        onReplace={handleCollisionReplace}
+        onCancel={() => setCollisionState(null)}
       />
     </div>
   );

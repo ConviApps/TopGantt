@@ -209,16 +209,29 @@ function renderTopLeftCornerHeader(
   return parts.join("\n  ");
 }
 
+interface TileViewport {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 function renderCalendarHeader(
   layout: GanttLayoutModel,
   palette: SvgThemePalette,
+  xRange?: { minX: number; maxX: number },
 ): string {
   const parts: string[] = [];
+  const bgX = xRange ? xRange.minX : 0;
+  const bgW = xRange ? xRange.maxX - xRange.minX : layout.totalTimelineWidth;
   parts.push(
-    `<rect x="0" y="0" width="${layout.totalTimelineWidth}" height="${layout.headerHeight}" fill="${palette.headerBg}" />`,
+    `<rect x="${bgX}" y="0" width="${bgW}" height="${layout.headerHeight}" fill="${palette.headerBg}" />`,
   );
 
   for (const cell of layout.topTierCells) {
+    if (xRange && (cell.x + cell.width < xRange.minX || cell.x > xRange.maxX)) {
+      continue;
+    }
     parts.push(
       `<rect x="${cell.x}" y="${cell.y}" width="${cell.width}" height="${cell.height}" fill="${palette.headerBg}" stroke="${palette.border}" stroke-width="1" />`,
     );
@@ -233,6 +246,9 @@ function renderCalendarHeader(
   }
 
   for (const cell of layout.bottomTierCells) {
+    if (xRange && (cell.x + cell.width < xRange.minX || cell.x > xRange.maxX)) {
+      continue;
+    }
     const cellFill = cell.isWeekend ? palette.weekendBg : palette.headerBg;
     parts.push(
       `<rect x="${cell.x}" y="${cell.y}" width="${cell.width}" height="${cell.height}" fill="${cellFill}" stroke="${palette.border}" stroke-width="1" />`,
@@ -251,7 +267,12 @@ function renderCalendarHeader(
     }
   }
 
-  if (layout.todayLineX !== null) {
+  if (
+    layout.todayLineX !== null &&
+    (!xRange ||
+      (layout.todayLineX + 24 >= xRange.minX &&
+        layout.todayLineX - 24 <= xRange.maxX))
+  ) {
     const pillW = 38;
     const pillH = 15;
     const pillX = layout.todayLineX - pillW / 2;
@@ -448,58 +469,107 @@ function renderTimelineBody(
   showProgress: boolean,
   palette: SvgThemePalette,
   clipPrefix: string,
+  viewport?: TileViewport,
 ): { defs: string; body: string } {
   const parts: string[] = [];
   const clipDefs: string[] = [];
   const bodyH = Math.max(layout.totalBodyHeight, 1);
 
+  const minX = viewport ? viewport.minX : 0;
+  const maxX = viewport ? viewport.maxX : layout.totalTimelineWidth;
+  const minY = viewport ? viewport.minY : 0;
+  const maxY = viewport ? viewport.maxY : bodyH;
+  const spanX = Math.max(maxX - minX, 0);
+  const spanY = Math.max(maxY - minY, 0);
+
   // Weekend shading bands
   for (const band of layout.weekendBands) {
+    if (viewport && (band.x + band.width < minX || band.x > maxX)) {
+      continue;
+    }
     parts.push(
-      `<rect x="${band.x}" y="0" width="${band.width}" height="${bodyH}" fill="${palette.weekendBg}" fill-opacity="0.7" />`,
+      `<rect x="${band.x}" y="${minY}" width="${band.width}" height="${spanY}" fill="${palette.weekendBg}" fill-opacity="0.7" />`,
     );
   }
 
   // Vertical column gridlines
   for (const cell of layout.bottomTierCells) {
+    const lineX = cell.x + cell.width;
+    if (viewport && (lineX < minX - 1 || lineX > maxX + 1)) {
+      continue;
+    }
     parts.push(
-      `<line x1="${cell.x + cell.width}" y1="0" x2="${
-        cell.x + cell.width
-      }" y2="${bodyH}" stroke="${palette.gridLine}" stroke-width="1" stroke-opacity="0.75" />`,
+      `<line x1="${lineX}" y1="${minY}" x2="${lineX}" y2="${maxY}" stroke="${palette.gridLine}" stroke-width="1" stroke-opacity="0.75" />`,
     );
   }
 
   // Horizontal row stripes & dividers
   for (const row of layout.rows) {
+    if (viewport && (row.y + row.height < minY || row.y > maxY)) {
+      continue;
+    }
     if (row.kind === "group") {
       parts.push(
-        `<rect x="0" y="${row.y}" width="${layout.totalTimelineWidth}" height="${row.height}" fill="${palette.groupRowBg}" fill-opacity="0.55" />`,
+        `<rect x="${minX}" y="${row.y}" width="${spanX}" height="${row.height}" fill="${palette.groupRowBg}" fill-opacity="0.55" />`,
       );
     }
     parts.push(
-      `<line x1="0" y1="${row.y + row.height}" x2="${layout.totalTimelineWidth}" y2="${
+      `<line x1="${minX}" y1="${row.y + row.height}" x2="${maxX}" y2="${
         row.y + row.height
       }" stroke="${palette.border}" stroke-width="1" />`,
     );
   }
 
   // Today vertical line
-  if (layout.todayLineX !== null) {
+  if (
+    layout.todayLineX !== null &&
+    (!viewport || (layout.todayLineX >= minX - 2 && layout.todayLineX <= maxX + 2))
+  ) {
     parts.push(
-      `<line x1="${layout.todayLineX}" y1="0" x2="${layout.todayLineX}" y2="${bodyH}" stroke="${palette.todayLine}" stroke-width="1.5" stroke-opacity="0.85" />`,
+      `<line x1="${layout.todayLineX}" y1="${minY}" x2="${layout.todayLineX}" y2="${maxY}" stroke="${palette.todayLine}" stroke-width="1.5" stroke-opacity="0.85" />`,
     );
   }
 
-  // Orthogonal dependency paths + vector arrowheads
+  // Orthogonal dependency paths + vector arrowheads (culled to tile viewport + stub/gutter margin)
+  const depPadX = 20;
+  const depPadY = layout.rowHeight;
   for (const dep of layout.dependencies) {
+    if (viewport) {
+      const depMinX = Math.min(dep.fromX, dep.toX) - depPadX;
+      const depMaxX = Math.max(dep.fromX, dep.toX) + depPadX;
+      const depMinY = Math.min(dep.fromY, dep.toY) - depPadY;
+      const depMaxY = Math.max(dep.fromY, dep.toY) + depPadY;
+      if (
+        depMaxX < minX ||
+        depMinX > maxX ||
+        depMaxY < minY ||
+        depMinY > maxY
+      ) {
+        continue;
+      }
+    }
     parts.push(
       `<path d="${dep.path}" fill="none" stroke="${palette.depStroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />`,
     );
     parts.push(renderDependencyArrowhead(dep, palette));
   }
 
-  // Bars, rollups, milestones, avatars, and right-side labels
+  // Bars, rollups, milestones, avatars, and right-side labels (culled to tile viewport)
   for (const bar of layout.bars) {
+    if (viewport) {
+      const barMinX = bar.x - 6;
+      const barMaxX = Math.max(bar.x + bar.width, bar.rightBoundX) + 12;
+      const barMinY = Math.min(bar.y, bar.labelY - 14) - 4;
+      const barMaxY = Math.max(bar.y + bar.height, bar.labelY + 14) + 6;
+      if (
+        barMaxX < minX ||
+        barMinX > maxX ||
+        barMaxY < minY ||
+        barMinY > maxY
+      ) {
+        continue;
+      }
+    }
     parts.push(renderBarNode(bar, showProgress, palette, clipDefs, clipPrefix));
   }
 
@@ -725,11 +795,19 @@ export function renderGanttTileSvg(options: TileSvgRenderOptions): string {
   const clipPrefix = `tile-r${rowTile.rowIndex}-c${colTile.colIndex}`;
   const visibleTaskCount = layout.rows.filter((r) => r.kind !== "group").length;
 
+  const tileViewport: TileViewport = {
+    minX: colTile.x,
+    maxX: colTile.x + colTile.width,
+    minY: rowTile.y,
+    maxY: rowTile.y + rowTile.height,
+  };
+
   const { defs: timelineClipDefs, body: timelineBodySvg } = renderTimelineBody(
     layout,
     showProgress,
     palette,
     clipPrefix,
+    tileViewport,
   );
 
   const tileRows = layout.rows.slice(rowTile.startRowIdx, rowTile.endRowIdx + 1);
@@ -746,7 +824,10 @@ export function renderGanttTileSvg(options: TileSvgRenderOptions): string {
     visibleTaskCount,
     palette,
   );
-  const calendarHeaderSvg = renderCalendarHeader(layout, palette);
+  const calendarHeaderSvg = renderCalendarHeader(layout, palette, {
+    minX: colTile.x,
+    maxX: colTile.x + colTile.width,
+  });
   const bannerSvg = renderTitleBanner(
     project,
     svgWidth,

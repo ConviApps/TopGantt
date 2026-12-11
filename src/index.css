@@ -12,6 +12,10 @@
   }
 }
 
+.print-only-sheet {
+  display: none;
+}
+
 @page {
   size: landscape;
   margin: 10mm;
@@ -30,6 +34,22 @@
 
   .no-print {
     display: none !important;
+  }
+
+  body.topgantt-printing-svg #root {
+    display: none !important;
+  }
+
+  body.topgantt-printing-svg .print-only-sheet {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  body.topgantt-printing-svg .print-only-sheet svg {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+    max-width: 100% !important;
   }
 
   .print-root {

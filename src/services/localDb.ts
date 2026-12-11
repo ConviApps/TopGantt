@@ -42,6 +42,49 @@ export interface LocalDbInitResult {
   persisted: boolean;
 }
 
+export class StorageOperationError extends Error {
+  public readonly isQuotaExceeded: boolean;
+  public readonly cause?: unknown;
+
+  constructor(message: string, isQuotaExceeded = false, cause?: unknown) {
+    super(message);
+    this.name = "StorageOperationError";
+    this.isQuotaExceeded = isQuotaExceeded;
+    this.cause = cause;
+  }
+}
+
+function toStorageOperationError(
+  action: string,
+  err: unknown,
+): StorageOperationError {
+  if (err instanceof StorageOperationError) {
+    return err;
+  }
+  const errName =
+    err && typeof err === "object" && "name" in err
+      ? String((err as { name?: unknown }).name)
+      : "";
+  const errMessage = err instanceof Error ? err.message : String(err);
+  const isQuota =
+    errName === "QuotaExceededError" ||
+    /quota/i.test(errMessage);
+
+  if (isQuota) {
+    return new StorageOperationError(
+      "Browser storage quota exceeded. Export JSON or delete unused projects to free space.",
+      true,
+      err,
+    );
+  }
+
+  return new StorageOperationError(
+    `Failed to ${action} in local browser storage: ${errMessage || "unexpected IndexedDB error"}`,
+    false,
+    err,
+  );
+}
+
 const UI_PREFS_KEY = "topgantt_ui_prefs";
 export const SYNC_CHANNEL_NAME = "topgantt_sync";
 
@@ -117,6 +160,41 @@ export function slugifyProjectTitle(title: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return slug || "topgantt-project";
+}
+
+/**
+ * Generates a collision-free project ID (e.g. `proj_my_project_2`) when an
+ * imported or shared project shares an ID with an already-saved project.
+ */
+export function generateUniqueProjectId(
+  baseId: string,
+  existingIds: ReadonlySet<string>,
+): string {
+  const trimmed = baseId.trim() || "proj_topgantt";
+  if (!existingIds.has(trimmed)) {
+    return trimmed;
+  }
+  let counter = 2;
+  while (existingIds.has(`${trimmed}_${counter}`)) {
+    counter += 1;
+  }
+  return `${trimmed}_${counter}`;
+}
+
+/**
+ * Returns a shallow clone of `project` with a reassigned `project.id`.
+ */
+export function cloneProjectWithId(
+  project: TopGanttProject,
+  newId: string,
+): TopGanttProject {
+  return {
+    ...project,
+    project: {
+      ...project.project,
+      id: newId,
+    },
+  };
 }
 
 export function downloadProjectJson(project: TopGanttProject): void {
@@ -249,11 +327,6 @@ export class LocalDbService {
     }
   }
 
-  private switchToMemoryFallback(): void {
-    this.dexieDb = null;
-    this.usingMemoryFallback = true;
-  }
-
   async listProjects(): Promise<StoredProjectRecord[]> {
     await this.ensureInitialized();
 
@@ -261,8 +334,8 @@ export class LocalDbService {
       try {
         const rows = await this.dexieDb.projects.toArray();
         return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      } catch {
-        this.switchToMemoryFallback();
+      } catch (err) {
+        throw toStorageOperationError("list projects", err);
       }
     }
 
@@ -277,8 +350,8 @@ export class LocalDbService {
     if (!this.usingMemoryFallback && this.dexieDb) {
       try {
         return await this.dexieDb.projects.get(id);
-      } catch {
-        this.switchToMemoryFallback();
+      } catch (err) {
+        throw toStorageOperationError("read project", err);
       }
     }
 
@@ -318,9 +391,8 @@ export class LocalDbService {
     if (!this.usingMemoryFallback && this.dexieDb) {
       try {
         await this.dexieDb.projects.put(record);
-      } catch {
-        this.switchToMemoryFallback();
-        this.memoryStore.set(record.id, record);
+      } catch (err) {
+        throw toStorageOperationError("save project", err);
       }
     } else {
       this.memoryStore.set(record.id, record);
@@ -335,15 +407,38 @@ export class LocalDbService {
     return record;
   }
 
+  async restoreProjectRecord(
+    record: StoredProjectRecord,
+  ): Promise<StoredProjectRecord> {
+    await this.ensureInitialized();
+
+    if (!this.usingMemoryFallback && this.dexieDb) {
+      try {
+        await this.dexieDb.projects.put(record);
+      } catch (err) {
+        throw toStorageOperationError("restore project", err);
+      }
+    } else {
+      this.memoryStore.set(record.id, record);
+    }
+
+    this.broadcast({
+      type: "PROJECT_CREATED",
+      projectId: record.id,
+      updatedAt: record.updatedAt,
+    });
+
+    return record;
+  }
+
   async deleteProject(id: string): Promise<void> {
     await this.ensureInitialized();
 
     if (!this.usingMemoryFallback && this.dexieDb) {
       try {
         await this.dexieDb.projects.delete(id);
-      } catch {
-        this.switchToMemoryFallback();
-        this.memoryStore.delete(id);
+      } catch (err) {
+        throw toStorageOperationError("delete project", err);
       }
     } else {
       this.memoryStore.delete(id);

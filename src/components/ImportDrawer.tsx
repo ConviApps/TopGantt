@@ -17,7 +17,8 @@ interface ImportDrawerProps {
   darkMode: boolean;
   activeProject: TopGanttProject;
   onClose: () => void;
-  onProjectImported: (project: TopGanttProject) => Promise<void>;
+  onProjectImported: (project: TopGanttProject) => Promise<"saved" | "collision">;
+  onAvatarsUpdated: (project: TopGanttProject) => Promise<void>;
 }
 
 interface ImportFeedback {
@@ -47,6 +48,7 @@ export function ImportDrawer({
   activeProject,
   onClose,
   onProjectImported,
+  onAvatarsUpdated,
 }: ImportDrawerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -120,12 +122,16 @@ export function ImportDrawer({
       // If only images were dropped, batch-match them against the currently open project
       if (jsonFiles.length === 0) {
         const batch = await applyBatchAvatarFiles(activeProject, imageFiles);
-        await onProjectImported(batch.project);
+        await onAvatarsUpdated(batch.project);
+        const failedWarnings: ValidationIssue[] = batch.failedFiles.map((f) => ({
+          path: `image(${f.filename})`,
+          message: `Skipped unreadable image: ${f.reason}`,
+        }));
         setFeedback({
           kind: "success",
           title: "Avatars matched to active project",
           errors: [],
-          warnings: [],
+          warnings: failedWarnings,
           details: `Matched ${batch.matchedMemberIds.length} of ${
             batch.project.members?.length ?? 0
           } member avatars (${batch.unmatchedMemberIds.length} remaining).`,
@@ -149,7 +155,25 @@ export function ImportDrawer({
       }
 
       const batch = await applyBatchAvatarFiles(result.data, imageFiles);
-      await onProjectImported(batch.project);
+      const importOutcome = await onProjectImported(batch.project);
+
+      const failedWarnings: ValidationIssue[] = batch.failedFiles.map((f) => ({
+        path: `image(${f.filename})`,
+        message: `Skipped unreadable image: ${f.reason}`,
+      }));
+      const allWarnings = [...result.warnings, ...failedWarnings];
+
+      if (importOutcome === "collision") {
+        setFeedback({
+          kind: "success",
+          title: `Project ID "${batch.project.project.id}" already exists`,
+          errors: [],
+          warnings: allWarnings,
+          details:
+            "Choose Keep Both, Replace Existing, or Cancel in the confirmation dialog.",
+        });
+        return;
+      }
 
       const memberCount = batch.project.members?.length ?? 0;
       const avatarSummary =
@@ -161,7 +185,7 @@ export function ImportDrawer({
         kind: "success",
         title: `Imported "${batch.project.project.title}"`,
         errors: [],
-        warnings: result.warnings,
+        warnings: allWarnings,
         details: `${batch.project.tasks.length} tasks across ${batch.project.groups.length} groups loaded.${avatarSummary}`,
       });
     } catch (err) {
@@ -198,13 +222,19 @@ export function ImportDrawer({
         });
         return;
       }
-      await onProjectImported(result.data);
+      const importOutcome = await onProjectImported(result.data);
       setFeedback({
         kind: "success",
-        title: `Loaded "${result.data.project.title}"`,
+        title:
+          importOutcome === "collision"
+            ? `Project ID "${result.data.project.id}" already exists`
+            : `Loaded "${result.data.project.title}"`,
         errors: [],
         warnings: result.warnings,
-        details: `${result.data.tasks.length} tasks loaded from bundled sample fixture.`,
+        details:
+          importOutcome === "collision"
+            ? "Choose Keep Both, Replace Existing, or Cancel in the confirmation dialog."
+            : `${result.data.tasks.length} tasks loaded from bundled sample fixture.`,
       });
     } finally {
       setIsProcessing(false);

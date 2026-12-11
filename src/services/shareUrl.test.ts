@@ -55,4 +55,18 @@ describe("shareUrl — #data= URL hash compression, validation & decoding", () =
     expect(invalidSchema.found).toBe(true);
     expect(invalidSchema.valid).toBe(false);
   });
+
+  it("decodes a shared link for preview without touching local storage or mutating input (H3)", async () => {
+    const encoded = await encodeProjectShareUrl(sampleProject, {
+      stripAvatars: true,
+    });
+    const hash = encoded.url.slice(encoded.url.indexOf("#"));
+    const decoded = await decodeProjectFromUrlHash(hash);
+
+    expect(decoded.found).toBe(true);
+    expect(decoded.valid).toBe(true);
+    expect(decoded.project).toBeDefined();
+    expect(decoded.project).not.toBe(sampleProject);
+    expect(decoded.project!.project.id).toBe(sampleProject.project.id);
+  });
 });

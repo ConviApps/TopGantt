@@ -6,10 +6,12 @@ import {
   buildMultipartRelatedBody,
   createDriveProject,
   downloadDriveProject,
+  evaluateDriveLoadAction,
   findOrCreateAppFolder,
   listDriveProjects,
   updateDriveProject,
 } from "./googleDrive.ts";
+import type { StoredProjectRecord } from "./localDb.ts";
 
 const sampleProject = sampleProjectRaw as TopGanttProject;
 
@@ -221,5 +223,57 @@ describe("googleDrive — Drive API v3, pagination, multipart CRLF & conflict de
     );
     expect(forcedResult.status).toBe("updated");
     expect((forceFetch.mock.calls[0][1] as RequestInit).method).toBe("PATCH");
+  });
+
+  it("protects unsynced local edits and detects ID collisions when loading a Drive file (H4)", () => {
+    const baseRecord: StoredProjectRecord = {
+      id: sampleProject.project.id,
+      title: sampleProject.project.title,
+      data: sampleProject,
+      updatedAt: "2026-04-15T12:00:00Z",
+      syncStatus: "synced",
+      driveFileId: "drive_file_99",
+      driveModifiedTime: "2026-04-15T12:00:00Z",
+      driveMd5Checksum: "md5_99",
+    };
+
+    // New local project -> save directly
+    expect(evaluateDriveLoadAction(undefined, { id: "drive_file_99" })).toBe(
+      "save",
+    );
+
+    // Linked and cleanly synced -> save directly
+    expect(evaluateDriveLoadAction(baseRecord, { id: "drive_file_99" })).toBe(
+      "save",
+    );
+
+    // Linked with pending local edits -> conflict modal required
+    expect(
+      evaluateDriveLoadAction(
+        { ...baseRecord, syncStatus: "pending" },
+        { id: "drive_file_99" },
+      ),
+    ).toBe("conflict");
+
+    // Linked with existing conflict -> conflict modal required
+    expect(
+      evaluateDriveLoadAction(
+        { ...baseRecord, syncStatus: "conflict" },
+        { id: "drive_file_99" },
+      ),
+    ).toBe("conflict");
+
+    // Unlinked local project sharing same project.id -> ID collision dialog
+    expect(
+      evaluateDriveLoadAction(
+        { ...baseRecord, syncStatus: "local", driveFileId: null },
+        { id: "drive_file_99" },
+      ),
+    ).toBe("id_collision");
+
+    // Linked to a different Drive file -> ID collision dialog
+    expect(
+      evaluateDriveLoadAction(baseRecord, { id: "drive_file_other" }),
+    ).toBe("id_collision");
   });
 });

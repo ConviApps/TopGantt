@@ -5,6 +5,7 @@ import { inclusiveDurationDays } from "./dateMath.ts";
 import type { TopGanttProject } from "./types.ts";
 import {
   formatValidationIssue,
+  normalizeHexColor,
   validateProject,
   validateProjectJson,
 } from "./validator.ts";
@@ -181,5 +182,22 @@ describe("validator — schema validation, error formatting & cycle detection", 
           e.message.includes("t_1 -> t_2 -> t_1"),
       ),
     ).toBe(true);
+  });
+
+  it("normalizes 3-digit #RGB hex colors to 6-digit #RRGGBB across members, groups, and tasks (H1)", () => {
+    expect(normalizeHexColor("#F00")).toBe("#FF0000");
+    expect(normalizeHexColor("#0aB")).toBe("#00aaBB");
+    expect(normalizeHexColor("#4F46E5")).toBe("#4F46E5");
+
+    const shortHexProject = cloneProject(sampleTemplate);
+    shortHexProject.members![0].color = "#0f8";
+    shortHexProject.groups[0].color = "#F00";
+    shortHexProject.tasks[0].color = "#36C";
+
+    const res = validateProject(shortHexProject);
+    expect(res.valid).toBe(true);
+    expect(res.data?.members?.[0].color).toBe("#00ff88");
+    expect(res.data?.groups[0].color).toBe("#FF0000");
+    expect(res.data?.tasks[0].color).toBe("#3366CC");
   });
 });

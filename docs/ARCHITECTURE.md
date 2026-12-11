@@ -7,43 +7,64 @@ TopGantt/
 ├── .github/
 │   └── workflows/
 │       └── deploy.yml                # Automated GitHub Pages deployment
+├── .vscode/
+│   ├── launch.json                   # F5 debugging (Chrome, Edge, Vitest, CLI, MCP)
+│   └── tasks.json                    # Background Vite dev server & agent build tasks
 ├── docs/
 │   ├── ENVIRONMENT.md
 │   ├── SCHEMA_SPEC.md
-│   └── ARCHITECTURE.md
+│   ├── ARCHITECTURE.md
+│   ├── AGENT_GUIDE.md
+│   └── ROADMAP.md
 ├── fixtures/
 │   ├── sample-project.json           # Bundled rich demo schedule
 │   └── sample-project-template.json  # Minimal starter JSON template
 ├── public/
-│   ├── manifest.webmanifest          # Optional PWA metadata (helps Safari persistence)
+│   ├── icon.svg / icon-192.png / icon-512.png
+│   ├── manifest.webmanifest          # PWA metadata (helps Safari/offline install)
 │   └── privacy.html                  # Static Privacy Policy for Google OAuth verification
+├── scripts/
+│   └── build-agent.mjs               # Bundles standalone MCP server & CLI into dist-agent/
+├── skills/
+│   └── topgantt/SKILL.md             # Cross-project agent skill
 ├── src/
 │   ├── engine/
+│   │   ├── types.ts                  # TopGanttProject schema interfaces
 │   │   ├── dateMath.ts               # Timezone-naive YYYY-MM-DD integer day math
-│   │   ├── validator.ts              # Zod schema validation + DFS cycle detection
+│   │   ├── validator.ts              # Zod schema validation, #RGB normalization + DFS cycles
 │   │   └── layout.ts                 # Unified deterministic calculateGanttLayout()
 │   ├── services/
 │   │   ├── avatarPipeline.ts         # Batch filename matcher + 128x128 WebP canvas rasterizer
-│   │   ├── localDb.ts                # Dexie/idb IndexedDB store + private-mode fallback + BroadcastChannel
-│   │   └── googleDrive.ts            # GIS OAuth + Drive API v3 dedicated TopGantt folder sync
+│   │   ├── localDb.ts                # Dexie IndexedDB store + private-mode fallback + BroadcastChannel
+│   │   ├── googleDrive.ts            # GIS OAuth + Drive API v3 dedicated TopGantt folder sync
+│   │   ├── shareUrl.ts               # Compressed #data= URL hash encoder/decoder
+│   │   └── swGenerator.ts            # Build-time offline Service Worker generator
 │   ├── export/
-│   │   ├── svgRenderer.ts            # Pure vector <svg> generator from layout model
+│   │   ├── svgRenderer.ts            # Pure vector <svg> & viewport-culled tile <svg> generator
 │   │   ├── pngExporter.ts            # 2x DPR offscreen canvas exporter + pixel-limit guardrails
-│   │   └── pdfExporter.ts            # Dynamic jsPDF + svg2pdf.js multi-page tiled PDF engine
+│   │   ├── pdfExporter.ts            # Dynamic jsPDF + svg2pdf.js multi-page tiled PDF engine
+│   │   └── printExporter.ts          # Dedicated print-only SVG mount for browser print
 │   ├── components/
 │   │   ├── Toolbar.tsx               # Zoom, Fit-to-Screen, Filters, Toggles, Theme, Sync/Export buttons
 │   │   ├── GanttViewer.tsx           # Split-pane synchronized viewer + SVG dependency overlay
-│   │   ├── TaskTooltip.tsx           # Rich hover popover for tasks, milestones, and groups
+│   │   ├── TaskTooltip.tsx           # Imperative hover popover for tasks, milestones, and groups
 │   │   ├── ImportDrawer.tsx          # Drag-and-drop JSON + batch images, Sample & Template buttons
+│   │   ├── ImportCollisionModal.tsx  # Keep Both / Replace / Cancel dialog on ID collisions
 │   │   ├── TeamRosterDrawer.tsx      # Member avatar status + click-to-upload/replace
-│   │   ├── ProjectSwitcher.tsx       # Local IndexedDB + Google Drive project list with sync badges
+│   │   ├── ProjectSwitcher.tsx       # Local IndexedDB project list, guarded delete & share link
+│   │   ├── DriveMenu.tsx             # Google Drive sign-in, sync status & remote file list
 │   │   ├── ExportModal.tsx           # SVG / PNG / Tiled PDF / Print / Self-Contained JSON exporter
 │   │   └── ConflictModal.tsx         # Drive sync conflict resolution dialog
+│   ├── mcp/
+│   │   └── server.ts                 # Stdio MCP server for external AI agents
+│   ├── cli/
+│   │   └── topgantt.ts               # Standalone CLI (schema, validate, render, url)
 │   ├── App.tsx
 │   ├── main.tsx
 │   └── index.css                     # Tailwind CSS + @media print rules
+├── AGENTS.md                         # In-repo AI coding agent instructions & invariants
 ├── MASTER_PROMPT.md
-├── vite.config.ts                    # base: '/TopGantt/'
+├── vite.config.ts                    # base: '/TopGantt/' + offline SW plugin
 └── package.json
 ```
 

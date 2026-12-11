@@ -19,6 +19,7 @@ import {
   exportGanttPng,
   parseSvgDimensions,
 } from "../export/pngExporter.ts";
+import { printGanttSvg } from "../export/printExporter.ts";
 import {
   EXPORT_BANNER_HEIGHT,
   renderGanttSvg,
@@ -79,8 +80,14 @@ const ZOOM_SCALE_OPTIONS: Array<{ value: ZoomLevel; label: string }> = [
   { value: "quarter", label: "Quarter" },
 ];
 
-export function ExportModal({
-  open,
+export function ExportModal(props: ExportModalProps) {
+  if (!props.open) {
+    return null;
+  }
+  return <ExportModalContent {...props} />;
+}
+
+function ExportModalContent({
   project,
   viewerZoom,
   viewerDensity,
@@ -124,21 +131,6 @@ export function ExportModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-    setExportZoom(viewerZoom);
-    setFromDate(projectDateBounds.minDate);
-    setToDate(projectDateBounds.maxDate);
-    setExportToggles(viewerToggles);
-    setStatusMessage(null);
-    setErrorMessage(null);
-  }, [open, viewerZoom, projectDateBounds, viewerToggles]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !isExporting) {
         onClose();
@@ -146,7 +138,7 @@ export function ExportModal({
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
-  }, [open, isExporting, onClose]);
+  }, [isExporting, onClose]);
 
   const dateRangeError = useMemo(() => {
     if (!useCustomRange) {
@@ -208,10 +200,6 @@ export function ExportModal({
     [exportLayout, paperSize, orientation, includeHeader],
   );
 
-  if (!open) {
-    return null;
-  }
-
   const handleExport = async () => {
     if (dateRangeError) {
       return;
@@ -225,14 +213,6 @@ export function ExportModal({
       return;
     }
 
-    if (format === "print") {
-      onClose();
-      requestAnimationFrame(() => {
-        window.print();
-      });
-      return;
-    }
-
     const svgMarkup = renderGanttSvg({
       project,
       layout: exportLayout,
@@ -240,6 +220,12 @@ export function ExportModal({
       includeHeader,
       showProgress: exportToggles.showProgress,
     });
+
+    if (format === "print") {
+      onClose();
+      printGanttSvg(svgMarkup);
+      return;
+    }
 
     if (format === "svg") {
       downloadGanttSvg(svgMarkup, project.project.title);
@@ -400,7 +386,7 @@ export function ExportModal({
             </div>
           </div>
 
-          {format !== "json" && format !== "print" && (
+          {format !== "json" && (
             <>
               {/* Timeline Scale (Day / Week / Month / Quarter) */}
               <div className={`rounded-xl border p-3.5 ${cardBg}`}>
@@ -632,6 +618,18 @@ export function ExportModal({
                     ) : null}
                     {pngGuardrail.reason && <p>{pngGuardrail.reason}</p>}
                   </div>
+                )}
+                {format === "print" && (
+                  <p className={mutedText}>
+                    System Print / PDF vector sheet:{" "}
+                    <strong>
+                      {Math.ceil(estimatedSvgWidth).toLocaleString()} ×{" "}
+                      {Math.ceil(estimatedSvgHeight).toLocaleString()} px
+                    </strong>{" "}
+                    ({exportZoom.toUpperCase()} scale, {resolvedTheme} theme,{" "}
+                    {exportLayout.rows.length} visible rows). Uses your OS/browser
+                    fonts for full CJK, Arabic, and Unicode coverage.
+                  </p>
                 )}
                 {format === "pdf" && (
                   <p className={mutedText}>

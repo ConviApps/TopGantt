@@ -17,6 +17,7 @@ import type {
   TopGanttProject,
   ZoomLevel,
 } from "./types.ts";
+import { normalizeHexColor } from "./validator.ts";
 
 export type RowDensity = "compact" | "comfortable";
 
@@ -205,7 +206,7 @@ export function getDeterministicMemberColor(
   preferredColor?: string,
 ): string {
   if (preferredColor) {
-    return preferredColor;
+    return normalizeHexColor(preferredColor);
   }
   let hash = 0;
   for (let i = 0; i < memberId.length; i++) {
@@ -641,18 +642,32 @@ export function calculateGanttLayout(
   for (const group of project.groups) {
     const groupTasks = tasksByGroup.get(group.id) ?? [];
 
-    // Always compute group rollup across ALL tasks in the group (even when collapsed)
+    // Always compute group rollup across ALL tasks in the group (even when collapsed).
+    // Date span covers every task & milestone; duration-weighted progress uses only
+    // leaf non-milestone tasks so parent summaries aren't double-counted with subtasks
+    // and 0%-progress milestones don't dilute completed phases.
     let rollup: LayoutGroupRollup | undefined;
     if (groupTasks.length > 0) {
+      const groupTaskIds = new Set(groupTasks.map((t) => t.id));
+      const parentIdsWithChildren = new Set<string>();
+      for (const t of groupTasks) {
+        if (t.parentId && groupTaskIds.has(t.parentId)) {
+          parentIdsWithChildren.add(t.parentId);
+        }
+      }
+
       let minStart = Infinity;
       let maxEnd = -Infinity;
-      let totalDuration = 0;
-      let weightedProgressSum = 0;
+      let leafDuration = 0;
+      let leafWeightedProgressSum = 0;
+      let fallbackDuration = 0;
+      let fallbackWeightedProgressSum = 0;
 
       for (const t of groupTasks) {
         const s = dateToDayIndex(t.startDate);
+        const isMilestone = t.type === "milestone";
         const e =
-          t.type === "milestone" || !t.endDate ? s : dateToDayIndex(t.endDate);
+          isMilestone || !t.endDate ? s : dateToDayIndex(t.endDate);
         const dur = e - s + 1;
         if (s < minStart) {
           minStart = s;
@@ -660,9 +675,23 @@ export function calculateGanttLayout(
         if (e > maxEnd) {
           maxEnd = e;
         }
-        totalDuration += dur;
-        weightedProgressSum += dur * (t.progress ?? 0);
+
+        const prog = t.progress ?? 0;
+        fallbackDuration += dur;
+        fallbackWeightedProgressSum += dur * prog;
+
+        if (!isMilestone && !parentIdsWithChildren.has(t.id)) {
+          leafDuration += dur;
+          leafWeightedProgressSum += dur * prog;
+        }
       }
+
+      const progress =
+        leafDuration > 0
+          ? Math.round(leafWeightedProgressSum / leafDuration)
+          : fallbackDuration > 0
+            ? Math.round(fallbackWeightedProgressSum / fallbackDuration)
+            : 0;
 
       const startDate = dayIndexToDate(minStart);
       const endDate = dayIndexToDate(maxEnd);
@@ -673,8 +702,7 @@ export function calculateGanttLayout(
         endDayIndex: maxEnd,
         durationDays: maxEnd - minStart + 1,
         workdayCount: countWorkdays(startDate, endDate, workdays),
-        progress:
-          totalDuration > 0 ? Math.round(weightedProgressSum / totalDuration) : 0,
+        progress,
         taskCount: groupTasks.length,
       };
     }
@@ -691,7 +719,7 @@ export function calculateGanttLayout(
     }
 
     const isCollapsed = viewState.collapsedGroupIds.has(group.id);
-    const groupColor = group.color ?? DEFAULT_GROUP_COLOR;
+    const groupColor = normalizeHexColor(group.color ?? DEFAULT_GROUP_COLOR);
 
     const groupRow: LayoutRow = {
       kind: "group",
@@ -766,7 +794,7 @@ export function calculateGanttLayout(
       const durationDays = isMilestone ? 1 : endDayIndex - startDayIndex + 1;
       const workdayCount = countWorkdays(task.startDate, endDate, workdays);
       const progress = task.progress ?? 0;
-      const fillColor = task.color ?? groupColor;
+      const fillColor = normalizeHexColor(task.color ?? groupColor);
 
       const row: LayoutRow = {
         kind: isMilestone ? "milestone" : "task",

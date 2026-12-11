@@ -1,0 +1,80 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch TopGantt (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173/TopGantt/",
+      "webRoot": "${workspaceFolder}",
+      "pathMapping": {
+        "/TopGantt": "${workspaceFolder}",
+        "/TopGantt/": "${workspaceFolder}/"
+      },
+      "sourceMaps": true,
+      "preLaunchTask": "vite: dev"
+    },
+    {
+      "name": "Launch TopGantt (Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5173/TopGantt/",
+      "webRoot": "${workspaceFolder}",
+      "pathMapping": {
+        "/TopGantt": "${workspaceFolder}",
+        "/TopGantt/": "${workspaceFolder}/"
+      },
+      "sourceMaps": true,
+      "preLaunchTask": "vite: dev"
+    },
+    {
+      "name": "Debug Current Vitest File",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run", "${relativeFile}"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": [
+        "<node_internals>/**",
+        "${workspaceFolder}/node_modules/**"
+      ]
+    },
+    {
+      "name": "Debug All Vitest Tests",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": [
+        "<node_internals>/**",
+        "${workspaceFolder}/node_modules/**"
+      ]
+    },
+    {
+      "name": "Debug TopGantt CLI (validate sample)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/dist-agent/topgantt.mjs",
+      "args": ["validate", "fixtures/sample-project.json"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "build: agent",
+      "sourceMaps": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug TopGantt MCP Server",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/dist-agent/mcp-server.mjs",
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "build: agent",
+      "sourceMaps": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ]
+}

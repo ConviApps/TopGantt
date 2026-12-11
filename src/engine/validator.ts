@@ -19,6 +19,21 @@ const SAFE_DATA_IMAGE_RE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$
 const EXTERNAL_URL_RE = /^https?:\/\//i;
 const UNSAFE_SCHEME_RE = /^(javascript|vbscript|data):/i;
 
+/**
+ * Expands 3-digit `#RGB` hex strings to 6-digit `#RRGGBB` so CSS alpha suffixes
+ * (e.g. `${color}CC`) and renderers always receive valid 6-digit hex colors.
+ */
+export function normalizeHexColor(color: string): string {
+  const trimmed = color.trim();
+  if (/^#[0-9A-Fa-f]{3}$/.test(trimmed)) {
+    const r = trimmed[1];
+    const g = trimmed[2];
+    const b = trimmed[3];
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return trimmed;
+}
+
 const hexColorSchema = z
   .string()
   .regex(HEX_COLOR_RE, "Color must be a hex string like #RGB or #RRGGBB.");
@@ -268,7 +283,18 @@ export function validateProject(input: unknown): ValidationResult {
     return { valid: false, errors, warnings: [] };
   }
 
-  const project: TopGanttProject = parsed.data;
+  const project: TopGanttProject = {
+    ...parsed.data,
+    members: parsed.data.members?.map((m) =>
+      m.color ? { ...m, color: normalizeHexColor(m.color) } : m,
+    ),
+    groups: parsed.data.groups.map((g) =>
+      g.color ? { ...g, color: normalizeHexColor(g.color) } : g,
+    ),
+    tasks: parsed.data.tasks.map((t) =>
+      t.color ? { ...t, color: normalizeHexColor(t.color) } : t,
+    ),
+  };
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
 

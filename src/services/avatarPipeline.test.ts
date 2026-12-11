@@ -131,4 +131,36 @@ describe("avatarPipeline — 4-tier matching priority", () => {
     ).toBeNull();
     expect(countUnmatchedAvatars(cleared)).toBe(2);
   });
+
+  it("survives individual corrupted image failures in applyBatchAvatarFiles and reports skipped files (M8)", async () => {
+    const fakeFiles = [
+      new File(["good"], "Sarah.JPG", { type: "image/jpeg" }),
+      new File(["corrupt"], "marcus.png", { type: "image/png" }),
+    ];
+
+    const flakeyRasterizer = async (blob: Blob) => {
+      const name = (blob as File).name;
+      if (name === "marcus.png") {
+        throw new Error("Corrupted PNG stream");
+      }
+      return `data:image/webp;base64,${Buffer.from(name).toString("base64")}`;
+    };
+
+    const report = await applyBatchAvatarFiles(
+      sampleProject,
+      fakeFiles,
+      flakeyRasterizer,
+    );
+
+    expect(report.matchedMemberIds).toEqual(["m_sarah"]);
+    expect(report.unmatchedMemberIds).toContain("m_marcus");
+    expect(report.failedFiles).toEqual([
+      { filename: "marcus.png", reason: "Corrupted PNG stream" },
+    ]);
+    expect(
+      isEmbeddedDataUrl(
+        report.project.members?.find((m) => m.id === "m_sarah")?.avatar,
+      ),
+    ).toBe(true);
+  });
 });
