@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/icon.svg" alt="TopGantt Logo" width="88" height="88" />
+</p>
+
 # TopGantt
 
 **TopGantt** is a 100% client-side, offline-first **Gantt Chart Generator & Viewer** inspired by TeamGantt's clean split-pane UX. Import a structured JSON schedule and team photos, explore timelines interactively across Day / Week / Month / Quarter scales, optionally sync with a dedicated `My Drive/TopGantt/` folder, and export crisp SVG, high-DPI PNG, Multi-Page Tiled Vector PDF, or System Print charts.

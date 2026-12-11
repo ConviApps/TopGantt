@@ -1,6 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#4F46E5" />
-  <rect x="92" y="132" width="180" height="52" rx="26" fill="#FFFFFF" />
-  <rect x="164" y="230" width="236" height="52" rx="26" fill="#A5B4FC" />
-  <rect x="236" y="328" width="184" height="52" rx="26" fill="#34D399" />
+  <defs>
+    <linearGradient id="tg-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#3730A3" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tg-bg)" />
+  <!-- Rounded orthogonal dependency connectors -->
+  <path
+    d="M 272 132 H 294 A 18 18 0 0 1 312 150 V 172 A 18 18 0 0 1 294 190 H 126 A 18 18 0 0 0 108 208 V 238 A 18 18 0 0 0 126 256 H 152"
+    fill="none"
+    stroke="#E0E7FF"
+    stroke-width="11"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 344 256 H 374 A 18 18 0 0 1 392 274 V 296 A 18 18 0 0 1 374 314 H 208 A 18 18 0 0 0 190 332 V 362 A 18 18 0 0 0 208 380 H 234"
+    fill="none"
+    stroke="#E0E7FF"
+    stroke-width="11"
+    stroke-linecap="round"
+  />
+  <!-- Cascading Gantt bars -->
+  <rect x="76" y="102" width="204" height="60" rx="30" fill="#FFFFFF" />
+  <rect x="148" y="226" width="204" height="60" rx="30" fill="#38BDF8" />
+  <rect x="224" y="350" width="188" height="60" rx="30" fill="#34D399" />
+  <!-- Milestone diamond -->
+  <rect
+    x="412"
+    y="357"
+    width="46"
+    height="46"
+    rx="9"
+    transform="rotate(45 435 380)"
+    fill="#FBBF24"
+    stroke="#3730A3"
+    stroke-width="8"
+  />
 </svg>

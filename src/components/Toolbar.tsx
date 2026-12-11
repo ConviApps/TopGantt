@@ -165,13 +165,11 @@ export function Toolbar({
               className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm"
             />
           ) : (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm">
-              <svg viewBox="0 0 20 20" className="h-4.5 w-4.5" fill="currentColor">
-                <rect x="2" y="4" width="9" height="3" rx="1.2" />
-                <rect x="6" y="9" width="12" height="3" rx="1.2" opacity="0.85" />
-                <rect x="4" y="14" width="8" height="3" rx="1.2" opacity="0.7" />
-              </svg>
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}icon.svg`}
+              alt="TopGantt logo"
+              className="h-8 w-8 shrink-0 rounded-lg shadow-sm"
+            />
           )}
           <span className="text-sm font-bold tracking-tight">TopGantt</span>
           <span
